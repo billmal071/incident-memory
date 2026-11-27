@@ -39,6 +39,24 @@ describe('findSimilarIncidents', () => {
     expect(results[0]!.key).toBe('INC-CERT');
   });
 
+  it('does not count words that only name a service as text matches', () => {
+    const results = findSimilarIncidents(
+      { summary: 'Payment page shows a browser warning', description: '', service: 'checkout-api' },
+      [past('INC-PAY', { summary: 'Payment timeouts', service: 'payments-service' }), past('INC-WARN', { summary: 'Browser warning shown' })],
+      { now: NOW },
+    );
+    expect(results.map((r) => r.key)).toEqual(['INC-WARN']);
+  });
+
+  it('does not count incident chatter such as customers, errors and reports as text matches', () => {
+    const results = findSimilarIncidents(
+      { summary: 'Customers report errors on login', description: 'Request rate normal', service: 'search-service' },
+      [past('INC-CHATTER', { summary: 'Customers report errors; request rate up' }), past('INC-LOGIN', { summary: 'Login broken' })],
+      { now: NOW },
+    );
+    expect(results.map((r) => r.key)).toEqual(['INC-LOGIN']);
+  });
+
   it('prefers the same service when text relevance is equal', () => {
     const results = findSimilarIncidents(
       query,

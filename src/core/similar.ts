@@ -15,10 +15,19 @@ export interface SimilarOptions {
   recencyHalfLifeDays?: number;
 }
 
-const TEXT_WEIGHT = 0.7;
-const SERVICE_WEIGHT = 0.2;
-const RECENCY_WEIGHT = 0.1;
+export const TEXT_WEIGHT = 0.8;
+export const SERVICE_WEIGHT = 0.1;
+export const RECENCY_WEIGHT = 0.1;
 const DAY_MS = 86_400_000;
+
+const INCIDENT_CHATTER = new Set(
+  tokenize('error fail failure issue customer user report start minute rate request page call now see seem hit return', { synonyms: true }),
+);
+
+function textTerms(text: string, services: string[]): string[] {
+  const serviceWords = new Set(services.flatMap((s) => tokenize(s, { synonyms: true })));
+  return tokenize(text, { synonyms: true }).filter((t) => !INCIDENT_CHATTER.has(t) && !serviceWords.has(t));
+}
 
 export function incidentText(incident: IncidentRecord): string {
   return [incident.summary, incident.description, ...incident.comments.map((c) => c.body)].join('\n');
@@ -30,7 +39,7 @@ export function findSimilarIncidents(
   options: SimilarOptions,
 ): SimilarIncident[] {
   const pool = candidates.filter((c) => c.issueKey !== query.issueKey);
-  const queryTokens = tokenize(`${query.summary}\n${query.description}`, { synonyms: true });
+  const queryTokens = textTerms(`${query.summary}\n${query.description}`, [query.service, ...pool.map((c) => c.service)]);
   const text = bm25(queryTokens, pool.map((c) => tokenize(incidentText(c), { synonyms: true })));
   const maxText = Math.max(0, ...text.map((t) => t.score));
   const now = Date.parse(options.now);
