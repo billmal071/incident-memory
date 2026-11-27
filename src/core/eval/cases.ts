@@ -9,10 +9,10 @@ export interface EvalCase {
   goldChange: string | null;
 }
 
-const BAD_DEPLOY = ['INC-102', 'INC-106', 'INC-111'];
-const CERT = ['INC-101', 'INC-105', 'INC-110'];
-const DB_CONN = ['INC-103', 'INC-108'];
-const DAY = 1440;
+export const BAD_DEPLOY = ['INC-102', 'INC-106', 'INC-111'];
+export const CERT = ['INC-101', 'INC-105', 'INC-110'];
+export const DB_CONN = ['INC-103', 'INC-108'];
+export const DAY = 1440;
 
 export const EVAL_CASES: EvalCase[] = [
   {
@@ -216,3 +216,6 @@ export const EVAL_CASES: EvalCase[] = [
     goldChange: 'CHG-309',
   },
 ];
+
+export const TUNING_CASES: EvalCase[] = EVAL_CASES.slice(0, 10);
+export const VALIDATION_CASES: EvalCase[] = EVAL_CASES.slice(10);
