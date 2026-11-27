@@ -1,0 +1,49 @@
+modules:
+  action:
+    - key: fetch-comments
+      name: Fetch Comments from an Issue
+      function: fetchComments
+      description: Fetches the comments of a Jira issue (read only).
+      inputs:
+        issueId:
+          title: Issue Id
+          type: string
+          description: The Jira issue key or id to read comments from.
+          required: true
+      actionVerb: GET
+  rovo:agent:
+    - key: incident-memory-agent
+      name: Incident Memory
+      description: Finds similar past incidents and summarises what was learned.
+      prompt: >
+        You are Incident Memory, an assistant for incident responders.
+
+        Placeholder prompt: for now you can summarise the comments on a Jira
+        issue. If there is no issue key in the context, ask for one, fetch the
+        comments with the fetch-comments action, and summarise them. Only state
+        what the comments say. Never invent incident details.
+      conversationStarters:
+        - summarise the comments on this issue
+      actions:
+        - fetch-comments
+  rovo:mcp:
+    - key: incident-memory-mcp
+      name: Incident Memory tools
+      tools:
+        - fetch-comments
+  llm:
+    - key: incident-memory-llm
+      model:
+        - claude
+  function:
+    - key: fetchComments
+      handler: index.fetchComments
+app:
+  runtime:
+    name: nodejs24.x
+    memoryMB: 256
+    architecture: arm64
+  id: ari:cloud:ecosystem::app/5b03f5b3-a7b6-48bb-99c5-c0386943c601
+permissions:
+  scopes:
+    - read:jira-work
