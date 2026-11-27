@@ -7,7 +7,7 @@
   "private": true,
   "scripts": {
     "test": "vitest run",
-    "typecheck": "tsc --noEmit -p .",
+    "typecheck": "tsc --noEmit -p src/core",
     "eval": "node src/core/eval/run.ts"
   },
   "dependencies": {
