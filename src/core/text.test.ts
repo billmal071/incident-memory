@@ -37,6 +37,25 @@ describe('tokenize', () => {
     expect(tokenize('Rolled back, requests timed out on sign-in', { synonyms: true })).toEqual(['rollback', 'request', 'timeout', 'login']);
   });
 
+  it('maps release phrasing such as "new build" and "went live" to deploy', () => {
+    expect(tokenize('The new build went live', { synonyms: true })).toEqual(['deploy', 'deploy']);
+    expect(tokenize('since the new version went out', { synonyms: true })).toEqual(['deploy', 'deploy']);
+  });
+
+  it('maps browser and handshake certificate phrasing to cert, not to connection', () => {
+    expect(tokenize('Your connection is not private', { synonyms: true })).toEqual(['cert']);
+    expect(tokenize('cannot open a secure connection; handshake failures', { synonyms: true })).toEqual(['cannot', 'open', 'cert', 'cert', 'failure']);
+  });
+
+  it('maps validity-window phrasing to expire', () => {
+    expect(tokenize('outside its validity dates, no longer valid, lapsed', { synonyms: true })).toEqual(['outside', 'expire', 'date', 'expire', 'expire']);
+  });
+
+  it('maps client-limit phrasing to one connection-limit concept', () => {
+    expect(tokenize('too many clients already; at its client limit', { synonyms: true })).toEqual(['connlimit', 'already', 'connlimit']);
+    expect(tokenize('remaining connection slots are reserved', { synonyms: true })).toEqual(['remain', 'connlimit', 'reserv']);
+  });
+
   it('maps HTTP 5xx status codes together when synonyms are on', () => {
     expect(tokenize('502 and 503 errors', { synonyms: true })).toEqual(['5xx', '5xx', 'error']);
   });

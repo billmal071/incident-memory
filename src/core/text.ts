@@ -47,6 +47,13 @@ const PHRASES: Array<[RegExp, string]> = [
   [/\broll(?:ed|ing)?[\s-]+back\b/g, 'rollback'],
   [/\btim(?:e|ed|ing)[\s-]+out\b/g, 'timeout'],
   [/\b(?:sign(?:ed|ing)?|log(?:ged|ging)?)[\s-]+in\b/g, 'login'],
+  [/\b(?:new|latest)\s+(?:build|version|release)\b/g, 'deploy'],
+  [/\bwent\s+(?:out|live)\b/g, 'deploy'],
+  [/\bconnection\s+(?:is\s+)?not\s+(?:private|secure)\b/g, 'cert'],
+  [/\bsecure\s+(?:connection|negotiation)\b/g, 'cert'],
+  [/\bhandshakes?\b/g, 'cert'],
+  [/\b(?:validity|no\s+longer\s+valid|not\s+(?:yet\s+)?valid|lapsed?)\b/g, 'expire'],
+  [/\b(?:too\s+many\s+(?:clients|connections)|client\s+limit|connection\s+slots|max_connections|max\s+clients)\b/g, 'connlimit'],
 ];
 
 function joinPhrases(text: string): string {
