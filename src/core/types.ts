@@ -99,6 +99,8 @@ export interface Investigation {
   dropped: DroppedCounts;
   mode: InvestigationMode;
   fallbackReason?: string;
+  rerank: 'llm' | 'bm25';
+  rerankError?: string;
   model: string | null;
   promptVersion: string;
   latencyMs: number;

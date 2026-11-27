@@ -1,5 +1,6 @@
 import { changeWindow, DEFAULT_CHANGE_WINDOW_MINUTES, findSuspectChanges } from './changes.ts';
 import type { LlmRequest, Ports } from './ports.ts';
+import { rerankSimilar, type RerankOutcome } from './rerank.ts';
 import { findRunbooks } from './runbooks.ts';
 import { findSimilarIncidents } from './similar.ts';
 import type {
@@ -23,10 +24,10 @@ export interface RetrieveOptions {
   runbookLimit?: number;
   changeLimit?: number;
   changeWindowMinutes?: number;
+  useLlm?: boolean;
 }
 
 export interface InvestigateOptions extends RetrieveOptions {
-  useLlm?: boolean;
   clock?: () => number;
 }
 
@@ -34,8 +35,12 @@ export interface RetrievedContext {
   similar: SimilarIncident[];
   runbooks: RunbookMatch[];
   changes: SuspectChange[];
+  rerank: RerankOutcome['mode'];
+  rerankError?: string;
   records: { incidents: IncidentRecord[]; runbooks: RunbookRecord[]; changes: ChangeRecord[] };
 }
+
+export const RERANK_POOL = 10;
 
 const NO_DROPS: DroppedCounts = { uncited: 0, unknownCitation: 0, malformed: 0 };
 
@@ -47,7 +52,11 @@ export async function retrieve(ports: Ports, incident: NewIncident, options: Ret
     ports.changes.query(changeWindow(incident, windowMinutes)),
   ]);
 
-  const similar = findSimilarIncidents(incident, pastIncidents, { now: options.now, limit: options.similarLimit ?? 5 });
+  const similarLimit = options.similarLimit ?? 5;
+  const llm = options.useLlm === false ? undefined : ports.llm;
+  const ranked = findSimilarIncidents(incident, pastIncidents, { now: options.now, limit: llm ? Math.max(RERANK_POOL, similarLimit) : similarLimit });
+  const reranked: RerankOutcome = llm ? await rerankSimilar(llm, incident, ranked, pastIncidents) : { mode: 'bm25', similar: ranked };
+  const similar = reranked.similar.slice(0, similarLimit);
   const similarRecords = similar.map((s) => pastIncidents.find((i) => i.issueKey === s.key)!);
   const runbooks = findRunbooks(incident, runbookPages, {
     limit: options.runbookLimit ?? 3,
@@ -59,6 +68,8 @@ export async function retrieve(ports: Ports, incident: NewIncident, options: Ret
     similar,
     runbooks,
     changes,
+    rerank: reranked.mode,
+    ...(reranked.error ? { rerankError: reranked.error } : {}),
     records: {
       incidents: similarRecords,
       runbooks: runbooks.map((r) => runbookPages.find((p) => p.pageId === r.pageId)!),
@@ -79,6 +90,8 @@ export async function investigate(ports: Ports, incident: NewIncident, options: 
     similar: context.similar,
     runbooks: context.runbooks,
     changes: context.changes,
+    rerank: context.rerank,
+    ...(context.rerankError ? { rerankError: context.rerankError } : {}),
     promptVersion: PROMPT_VERSION,
   };
 

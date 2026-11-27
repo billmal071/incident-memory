@@ -101,6 +101,48 @@ describe('investigate with an llm port', () => {
     const llm = new FakeLlm(() => reply);
     const result = await investigate(ports(llm), sim, { ...options, useLlm: false });
     expect(llm.requests).toEqual([]);
+    expect(llm.rerankRequests).toEqual([]);
     expect(result.mode).toBe('retrieval-only');
+    expect(result.rerank).toBe('bm25');
   });
 });
+
+describe('investigate rerank step', () => {
+  const reversed = (request: { candidates: Array<{ id: string }> }) =>
+    [...request.candidates].reverse().map((c) => ({ id: c.id, reason: 'reversed' }));
+
+  it('reranks up to 10 retrieved incidents with the llm, then keeps the first similarLimit', async () => {
+    const llm = new FakeLlm(() => reply(), reversed);
+    const result = await investigate(ports(llm), sim, { ...options, similarLimit: 3 });
+    const sent = llm.rerankRequests[0]!.candidates.map((c) => c.id);
+    expect(sent.length).toBeGreaterThan(3);
+    expect(sent.length).toBeLessThanOrEqual(10);
+    expect(result.rerank).toBe('llm');
+    expect(result.similar.map((s) => s.key)).toEqual(sent.slice(-3).reverse());
+    expect(result.similar[0]!.why).toMatch(/^llm: reversed; /);
+  });
+
+  it('keeps the bm25 order and records why when the rerank call fails', async () => {
+    const plain = await investigate(ports(), sim, options);
+    const llm = new FakeLlm(
+      () => reply(),
+      () => {
+        throw new Error('quota');
+      },
+    );
+    const result = await investigate(ports(llm), sim, options);
+    expect(result.rerank).toBe('bm25');
+    expect(result.rerankError).toBe('rerank failed: quota');
+    expect(result.similar).toEqual(plain.similar);
+  });
+
+  it('does not rerank without an llm port', async () => {
+    const result = await investigate(ports(), sim, options);
+    expect(result.rerank).toBe('bm25');
+    expect(result.rerankError).toBeUndefined();
+  });
+});
+
+function reply(): string {
+  return JSON.stringify({ hypotheses: [], firstActions: [] });
+}

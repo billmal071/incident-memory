@@ -35,9 +35,25 @@ export interface LlmRequest {
   prompt: string;
 }
 
+export interface RerankCandidate {
+  id: string;
+  text: string;
+}
+
+export interface RerankRequest {
+  query: string;
+  candidates: RerankCandidate[];
+}
+
+export interface RerankItem {
+  id: string;
+  reason: string;
+}
+
 export interface LlmPort {
   readonly model: string;
   completeJson(request: LlmRequest): Promise<string>;
+  rerank(request: RerankRequest): Promise<RerankItem[]>;
 }
 
 export interface StorePort {
@@ -108,18 +124,30 @@ export class FakeChanges implements ChangesPort {
   }
 }
 
+type RerankReply = (request: RerankRequest) => RerankItem[] | Promise<RerankItem[]>;
+
+const keepOrder: RerankReply = (request) => request.candidates.map((c) => ({ id: c.id, reason: 'kept in retrieval order' }));
+
 export class FakeLlm implements LlmPort {
   readonly model = 'fake-llm';
   readonly requests: LlmRequest[] = [];
+  readonly rerankRequests: RerankRequest[] = [];
   private readonly reply: (request: LlmRequest) => string | Promise<string>;
+  private readonly rerankReply: RerankReply;
 
-  constructor(reply: (request: LlmRequest) => string | Promise<string>) {
+  constructor(reply: (request: LlmRequest) => string | Promise<string>, rerankReply: RerankReply = keepOrder) {
     this.reply = reply;
+    this.rerankReply = rerankReply;
   }
 
   async completeJson(request: LlmRequest): Promise<string> {
     this.requests.push(request);
     return this.reply(request);
+  }
+
+  async rerank(request: RerankRequest): Promise<RerankItem[]> {
+    this.rerankRequests.push(request);
+    return this.rerankReply(request);
   }
 }
 
