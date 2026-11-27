@@ -21,13 +21,7 @@ const RECENCY_WEIGHT = 0.1;
 const DAY_MS = 86_400_000;
 
 export function incidentText(incident: IncidentRecord): string {
-  return [
-    incident.summary,
-    incident.description,
-    incident.rootCause ?? '',
-    incident.resolution ?? '',
-    ...incident.comments.map((c) => c.body),
-  ].join('\n');
+  return [incident.summary, incident.description, ...incident.comments.map((c) => c.body)].join('\n');
 }
 
 export function findSimilarIncidents(

@@ -78,6 +78,19 @@ describe('findSimilarIncidents', () => {
     expect(top!.why).toBe('shared terms: cert; same service auth-gateway; resolved 11 days ago');
   });
 
+  it('matches on comment text without counting the extracted root cause twice', () => {
+    const comment = { id: 'c', author: 'a', createdAt: NOW, body: 'Root cause: TLS certificate expired' };
+    const results = findSimilarIncidents(
+      query,
+      [
+        past('INC-A', { comments: [comment], rootCause: 'TLS certificate expired' }),
+        past('INC-B', { comments: [comment] }),
+      ],
+      { now: NOW },
+    );
+    expect(results[0]!.score).toBe(results[1]!.score);
+  });
+
   it('returns at most `limit` results with scores between 0 and 1, highest first', () => {
     const candidates = ['A', 'B', 'C', 'D'].map((k) => past(`INC-${k}`, { summary: `TLS handshake ${k}` }));
     const results = findSimilarIncidents(query, candidates, { now: NOW, limit: 3 });
