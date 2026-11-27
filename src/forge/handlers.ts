@@ -1,0 +1,161 @@
+import { changeWindow, DEFAULT_CHANGE_WINDOW_MINUTES, findSuspectChanges } from '../core/changes';
+import type { Ports } from '../core/ports';
+import { findRunbooks } from '../core/runbooks';
+import { findSimilarIncidents as rankSimilar } from '../core/similar';
+import type { IssueComment, NewIncident } from '../core/types';
+
+export interface ActionPayload {
+  issueKey?: unknown;
+  issueId?: unknown;
+  text?: unknown;
+  service?: unknown;
+  limit?: unknown;
+  context?: { jira?: { issueKey?: unknown } };
+}
+
+type Failure = { ok: false; error: string };
+type Result<T> = ({ ok: true } & T) | Failure;
+
+const RUNBOOK_LABEL = 'runbook';
+const TEXT_CAP = 500;
+const COMMENT_CAP = 2000;
+const DEFAULT_LIMIT = 5;
+const MAX_LIMIT = 10;
+const NO_GUESS = 'Say so and do not guess.';
+
+export function makeHandlers(portsFor: () => Ports, clock: () => number = Date.now) {
+  const now = () => new Date(clock()).toISOString();
+
+  return {
+    findSimilarIncidents: (payload: ActionPayload) =>
+      run('find-similar-incidents', async () => {
+        const ports = portsFor();
+        const incident = await resolveIncident(ports, payload, now());
+        if (typeof incident === 'string') return fail(incident);
+        const pool = await ports.jira.searchIncidents({ resolvedOnly: true });
+        const similar = rankSimilar(incident, pool, { now: now(), limit: clampLimit(payload.limit) }).map((s) => {
+          const record = pool.find((p) => p.issueKey === s.key)!;
+          return {
+            key: s.key,
+            summary: cap(record.summary),
+            score: s.score,
+            why: s.why,
+            ...(record.rootCause ? { rootCause: cap(record.rootCause) } : {}),
+            ...(record.resolution ? { resolution: cap(record.resolution) } : {}),
+          };
+        });
+        return { ok: true as const, issueKey: incident.issueKey, similar, ...emptyMessage(similar, `No similar resolved incidents found. ${NO_GUESS}`) };
+      }),
+
+    findRunbooks: (payload: ActionPayload) =>
+      run('find-runbooks', async () => {
+        const ports = portsFor();
+        const incident = await resolveIncident(ports, payload, now());
+        if (typeof incident === 'string') return fail(incident);
+        const pages = await ports.confluence.searchRunbooks({ label: RUNBOOK_LABEL });
+        const runbooks = findRunbooks(incident, pages, { limit: clampLimit(payload.limit, 3) }).map((r) => {
+          const url = pages.find((p) => p.pageId === r.pageId)?.url;
+          return { ...r, ...(url ? { url } : {}) };
+        });
+        return {
+          ok: true as const,
+          issueKey: incident.issueKey,
+          runbooks,
+          ...emptyMessage(runbooks, `No runbook labelled "${RUNBOOK_LABEL}" matches this incident. ${NO_GUESS}`),
+        };
+      }),
+
+    findRecentChanges: (payload: ActionPayload) =>
+      run('find-recent-changes', async () => {
+        const ports = portsFor();
+        const incident = await resolveIncident(ports, payload, now());
+        if (typeof incident === 'string') return fail(incident);
+        const windowMinutes = DEFAULT_CHANGE_WINDOW_MINUTES;
+        const base = { ok: true as const, issueKey: incident.issueKey, service: incident.service, windowMinutes };
+        if (!incident.service) {
+          return { ...base, changes: [], message: 'The incident has no service (add a service-<name> label), so changes cannot be matched.' };
+        }
+        const recent = await ports.changes.query(changeWindow(incident, windowMinutes));
+        const changes = findSuspectChanges(incident, recent, { windowMinutes, limit: clampLimit(payload.limit, 3) }).map((c) => {
+          const url = recent.find((r) => r.id === c.id)?.url;
+          return { ...c, ...(url ? { url } : {}) };
+        });
+        return {
+          ...base,
+          changes,
+          ...emptyMessage(changes, `No changes to ${incident.service} in the ${windowMinutes} minutes before the incident started. ${NO_GUESS}`),
+        };
+      }),
+
+    getInvestigation: (payload: ActionPayload) =>
+      run('get-investigation', async () => {
+        const ports = portsFor();
+        const key = issueKeyOf(payload);
+        if (!key) return fail('Open an incident issue or give an issue key.');
+        if (!(await ports.jira.getIncident(key))) return fail(notVisible(key));
+        const investigation = await ports.store.get<unknown>(`investigation:${key}`);
+        return investigation === undefined
+          ? { ok: true as const, found: false, message: `No investigation is stored for ${key} yet.` }
+          : { ok: true as const, found: true, investigation };
+      }),
+
+    fetchComments: (payload: ActionPayload) =>
+      run('fetch-comments', async () => {
+        const ports = portsFor();
+        const key = issueKeyOf(payload) ?? stringInput(payload.issueId);
+        if (!key) return fail('Open an incident issue or give an issue key.');
+        const comments: IssueComment[] = (await ports.jira.getComments(key)).map((c) => ({ ...c, body: cap(c.body, COMMENT_CAP) }));
+        return { ok: true as const, issueKey: key, comments, ...emptyMessage(comments, `${key} has no comments.`) };
+      }),
+  };
+}
+
+async function run<T>(action: string, body: () => Promise<Result<T>>): Promise<Result<T>> {
+  try {
+    return await body();
+  } catch (error) {
+    return fail(`${action} failed: ${(error as Error).message}`);
+  }
+}
+
+async function resolveIncident(ports: Ports, payload: ActionPayload, now: string): Promise<NewIncident | string> {
+  const key = issueKeyOf(payload);
+  if (key) {
+    const record = await ports.jira.getIncident(key);
+    if (!record) return notVisible(key);
+    return { issueKey: record.issueKey, summary: record.summary, description: record.description, service: record.service, startedAt: record.createdAt };
+  }
+  const text = stringInput(payload.text);
+  if (text) return { issueKey: 'described-incident', summary: cap(text, COMMENT_CAP), description: '', service: stringInput(payload.service) ?? '', startedAt: now };
+  return 'Open an incident issue, give an issue key, or describe the incident.';
+}
+
+function issueKeyOf(payload: ActionPayload): string | undefined {
+  return stringInput(payload.context?.jira?.issueKey) ?? stringInput(payload.issueKey);
+}
+
+function stringInput(value: unknown): string | undefined {
+  return typeof value === 'string' && value.trim() !== '' ? value.trim() : undefined;
+}
+
+function clampLimit(value: unknown, fallback = DEFAULT_LIMIT): number {
+  const n = Math.floor(Number(value));
+  if (value === undefined || value === null || value === '' || Number.isNaN(n)) return fallback;
+  return Math.min(MAX_LIMIT, Math.max(1, n));
+}
+
+function cap(text: string, max = TEXT_CAP): string {
+  return text.length > max ? `${text.slice(0, max - 1)}…` : text;
+}
+
+function emptyMessage(items: unknown[], message: string): { message?: string } {
+  return items.length === 0 ? { message } : {};
+}
+
+function notVisible(key: string): string {
+  return `Issue ${key} was not found, or you do not have permission to see it.`;
+}
+
+function fail(error: string): Failure {
+  return { ok: false, error };
+}
