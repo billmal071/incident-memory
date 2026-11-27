@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { changeWindow, findSuspectChanges } from './changes.ts';
-import type { ChangeRecord } from './types.ts';
+import { changeWindow, findSuspectChanges } from './changes';
+import type { ChangeRecord } from './types';
 
 const START = '2026-06-01T12:00:00.000Z';
 const minutesBefore = (m: number) => new Date(Date.parse(START) - m * 60_000).toISOString();

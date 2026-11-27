@@ -1,6 +1,6 @@
-import type { LlmPort, RerankItem } from './ports.ts';
-import type { IncidentRecord, SimilarIncident } from './types.ts';
-import { guardUntrusted } from './validate.ts';
+import type { LlmPort, RerankItem } from './ports';
+import type { IncidentRecord, SimilarIncident } from './types';
+import { guardUntrusted } from './validate';
 
 export interface RerankQuery {
   issueKey: string;

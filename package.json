@@ -7,8 +7,9 @@
   "private": true,
   "scripts": {
     "test": "vitest run",
-    "typecheck": "tsc --noEmit -p src/core",
-    "eval": "node src/core/eval/run.ts"
+    "typecheck": "tsc --noEmit -p .",
+    "eval": "node --import ./scripts/ts-resolve.mjs src/core/eval/run.ts",
+    "bundle-check": "node scripts/bundle-check.cjs"
   },
   "dependencies": {
     "@forge/api": "^8.5.1-next.0"

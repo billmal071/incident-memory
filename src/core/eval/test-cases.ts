@@ -1,4 +1,4 @@
-import { BAD_DEPLOY, CERT, DAY, DB_CONN, type EvalCase } from './cases.ts';
+import { BAD_DEPLOY, CERT, DAY, DB_CONN, type EvalCase } from './cases';
 
 export const TEST_CASES: EvalCase[] = [
   {

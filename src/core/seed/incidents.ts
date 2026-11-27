@@ -1,5 +1,5 @@
-import type { IncidentRecord } from '../types.ts';
-import { DAY_MINUTES, minutesAgo } from './time.ts';
+import type { IncidentRecord } from '../types';
+import { DAY_MINUTES, minutesAgo } from './time';
 
 interface SeedIncident {
   key: string;

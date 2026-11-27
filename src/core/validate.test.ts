@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { guardUntrusted, parseLlmJson, validateLlmOutput } from './validate.ts';
+import { guardUntrusted, parseLlmJson, validateLlmOutput } from './validate';
 
 describe('parseLlmJson', () => {
   it('parses plain JSON', () => {

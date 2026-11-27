@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { bm25 } from './bm25.ts';
+import { bm25 } from './bm25';
 
 describe('bm25', () => {
   it('scores a document with a rare matching term above one with a common matching term', () => {

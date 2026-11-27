@@ -1,4 +1,4 @@
-import { tokenize } from '../text.ts';
+import { tokenize } from '../text';
 
 export interface KeywordDoc {
   id: string;

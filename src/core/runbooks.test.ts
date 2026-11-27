@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { findRunbooks } from './runbooks.ts';
-import type { RunbookRecord } from './types.ts';
+import { findRunbooks } from './runbooks';
+import type { RunbookRecord } from './types';
 
 function runbook(pageId: string, overrides: Partial<RunbookRecord> = {}): RunbookRecord {
   return { pageId, title: 'Untitled', labels: ['runbook'], body: 'General steps for responders.', ...overrides };

@@ -1,4 +1,4 @@
-import type { DroppedCounts, FirstAction, Hypothesis } from './types.ts';
+import type { DroppedCounts, FirstAction, Hypothesis } from './types';
 
 export type ParseResult = { ok: true; value: unknown } | { ok: false; error: string };
 

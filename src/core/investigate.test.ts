@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
-import { investigate } from './investigate.ts';
-import { FakeChanges, FakeConfluence, FakeJira, FakeLlm, FakeStore, type Ports } from './ports.ts';
-import { SEED_RUNBOOKS, seedChanges, seedIncidents, simulatedIncident } from './seed/index.ts';
-import type { Investigation } from './types.ts';
+import { investigate } from './investigate';
+import { FakeChanges, FakeConfluence, FakeJira, FakeLlm, FakeStore, type Ports } from './ports';
+import { SEED_RUNBOOKS, seedChanges, seedIncidents, simulatedIncident } from './seed/index';
+import type { Investigation } from './types';
 
 const NOW = '2026-06-01T12:00:00.000Z';
 

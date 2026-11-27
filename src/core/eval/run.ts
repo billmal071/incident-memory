@@ -1,6 +1,6 @@
-import { TUNING_CASES, VALIDATION_CASES } from './cases.ts';
-import { evaluate, renderTable } from './evaluate.ts';
-import { TEST_CASES } from './test-cases.ts';
+import { TUNING_CASES, VALIDATION_CASES } from './cases';
+import { evaluate, renderTable } from './evaluate';
+import { TEST_CASES } from './test-cases';
 
 const SETS = { tuning: TUNING_CASES, validation: VALIDATION_CASES, test: TEST_CASES };
 type SetName = keyof typeof SETS;

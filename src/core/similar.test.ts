@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { findSimilarIncidents } from './similar.ts';
-import type { IncidentRecord } from './types.ts';
+import { findSimilarIncidents } from './similar';
+import type { IncidentRecord } from './types';
 
 const NOW = '2026-06-01T00:00:00.000Z';
 

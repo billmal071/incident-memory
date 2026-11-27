@@ -1,4 +1,4 @@
-import type { RunbookRecord } from '../types.ts';
+import type { RunbookRecord } from '../types';
 
 export const SEED_RUNBOOKS: RunbookRecord[] = [
   {

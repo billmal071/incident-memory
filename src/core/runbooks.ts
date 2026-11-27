@@ -1,6 +1,6 @@
-import { bm25 } from './bm25.ts';
-import { tokenize } from './text.ts';
-import type { RunbookMatch, RunbookRecord } from './types.ts';
+import { bm25 } from './bm25';
+import { tokenize } from './text';
+import type { RunbookMatch, RunbookRecord } from './types';
 
 export interface RunbookQuery {
   summary: string;

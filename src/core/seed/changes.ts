@@ -1,5 +1,5 @@
-import type { ChangeRecord } from '../types.ts';
-import { DAY_MINUTES, minutesAgo } from './time.ts';
+import type { ChangeRecord } from '../types';
+import { DAY_MINUTES, minutesAgo } from './time';
 
 type SeedChange = Omit<ChangeRecord, 'at'> & { minutesAgo: number };
 

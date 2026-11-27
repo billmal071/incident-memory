@@ -1,6 +1,6 @@
-import { bm25 } from './bm25.ts';
-import { tokenize } from './text.ts';
-import type { IncidentRecord, SimilarIncident } from './types.ts';
+import { bm25 } from './bm25';
+import { tokenize } from './text';
+import type { IncidentRecord, SimilarIncident } from './types';
 
 export interface IncidentQuery {
   issueKey?: string;

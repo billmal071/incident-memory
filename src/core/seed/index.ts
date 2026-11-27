@@ -1,8 +1,8 @@
-import type { NewIncident } from '../types.ts';
+import type { NewIncident } from '../types';
 
-export { seedChanges } from './changes.ts';
-export { seedIncidents } from './incidents.ts';
-export { SEED_RUNBOOKS } from './runbooks.ts';
+export { seedChanges } from './changes';
+export { seedIncidents } from './incidents';
+export { SEED_RUNBOOKS } from './runbooks';
 
 export function simulatedIncident(now: string): NewIncident {
   return {

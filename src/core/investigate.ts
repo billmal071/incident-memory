@@ -1,8 +1,8 @@
-import { changeWindow, DEFAULT_CHANGE_WINDOW_MINUTES, findSuspectChanges } from './changes.ts';
-import type { LlmRequest, Ports } from './ports.ts';
-import { rerankSimilar, type RerankOutcome } from './rerank.ts';
-import { findRunbooks } from './runbooks.ts';
-import { findSimilarIncidents } from './similar.ts';
+import { changeWindow, DEFAULT_CHANGE_WINDOW_MINUTES, findSuspectChanges } from './changes';
+import type { LlmRequest, Ports } from './ports';
+import { rerankSimilar, type RerankOutcome } from './rerank';
+import { findRunbooks } from './runbooks';
+import { findSimilarIncidents } from './similar';
 import type {
   ChangeRecord,
   DroppedCounts,
@@ -13,8 +13,8 @@ import type {
   RunbookRecord,
   SimilarIncident,
   SuspectChange,
-} from './types.ts';
-import { guardUntrusted, parseLlmJson, validateLlmOutput } from './validate.ts';
+} from './types';
+import { guardUntrusted, parseLlmJson, validateLlmOutput } from './validate';
 
 export const PROMPT_VERSION = 'hypothesis-v1';
 

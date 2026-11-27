@@ -1,10 +1,10 @@
 import { describe, expect, it } from 'vitest';
-import { SEED_RUNBOOKS, seedChanges, seedIncidents } from '../seed/index.ts';
-import { minutesAgo } from '../seed/time.ts';
-import { tokenize } from '../text.ts';
-import { EVAL_CASES, TUNING_CASES, VALIDATION_CASES, type EvalCase } from './cases.ts';
-import { EVAL_NOW } from './evaluate.ts';
-import { TEST_CASES } from './test-cases.ts';
+import { SEED_RUNBOOKS, seedChanges, seedIncidents } from '../seed/index';
+import { minutesAgo } from '../seed/time';
+import { tokenize } from '../text';
+import { EVAL_CASES, TUNING_CASES, VALIDATION_CASES, type EvalCase } from './cases';
+import { EVAL_NOW } from './evaluate';
+import { TEST_CASES } from './test-cases';
 
 const ALL_SETS = { tuning: TUNING_CASES, validation: VALIDATION_CASES, test: TEST_CASES };
 

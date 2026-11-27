@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { EVAL_CASES, VALIDATION_CASES } from './cases.ts';
-import { evaluate, METHODS, renderTable, type EvalReport } from './evaluate.ts';
-import { TEST_CASES } from './test-cases.ts';
+import { EVAL_CASES, VALIDATION_CASES } from './cases';
+import { evaluate, METHODS, renderTable, type EvalReport } from './evaluate';
+import { TEST_CASES } from './test-cases';
 
 describe('evaluate on the golden cases', () => {
   it('runs all 20 cases and counts the cases that have each kind of gold label', async () => {

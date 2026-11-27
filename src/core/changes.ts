@@ -1,5 +1,5 @@
-import type { ChangeQuery } from './ports.ts';
-import type { ChangeRecord, SuspectChange } from './types.ts';
+import type { ChangeQuery } from './ports';
+import type { ChangeRecord, SuspectChange } from './types';
 
 export interface ChangeIncident {
   service: string;

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { stem, tokenize } from './text.ts';
+import { stem, tokenize } from './text';
 
 describe('stem', () => {
   it('strips common English suffixes', () => {

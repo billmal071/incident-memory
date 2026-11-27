@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { keywordAny, keywordOverlap } from './baseline.ts';
+import { keywordAny, keywordOverlap } from './baseline';
 
 const docs = [
   { id: 'OLD-BOTH', text: 'checkout errors after deploy', order: 1 },

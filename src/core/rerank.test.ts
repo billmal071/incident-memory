@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { FakeLlm, type RerankItem } from './ports.ts';
-import { rerankSimilar } from './rerank.ts';
-import type { IncidentRecord, SimilarIncident } from './types.ts';
+import { FakeLlm, type RerankItem } from './ports';
+import { rerankSimilar } from './rerank';
+import type { IncidentRecord, SimilarIncident } from './types';
 
 const record = (key: string, summary: string): IncidentRecord => ({
   issueKey: key,

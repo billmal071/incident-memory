@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { hitAtK, mean, recallAtK } from './metrics.ts';
+import { hitAtK, mean, recallAtK } from './metrics';
 
 describe('recallAtK', () => {
   it('is the share of gold ids found in the top k', () => {

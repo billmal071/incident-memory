@@ -1,12 +1,12 @@
-import { retrieve } from '../investigate.ts';
-import { FakeChanges, FakeConfluence, FakeJira, FakeStore } from '../ports.ts';
-import { SEED_RUNBOOKS, seedChanges, seedIncidents } from '../seed/index.ts';
-import { minutesAgo } from '../seed/time.ts';
-import { incidentText } from '../similar.ts';
-import type { ChangeRecord, IncidentRecord, NewIncident } from '../types.ts';
-import { keywordAny, keywordOverlap, type KeywordDoc } from './baseline.ts';
-import { EVAL_CASES, type EvalCase } from './cases.ts';
-import { hitAtK, mean, recallAtK } from './metrics.ts';
+import { retrieve } from '../investigate';
+import { FakeChanges, FakeConfluence, FakeJira, FakeStore } from '../ports';
+import { SEED_RUNBOOKS, seedChanges, seedIncidents } from '../seed/index';
+import { minutesAgo } from '../seed/time';
+import { incidentText } from '../similar';
+import type { ChangeRecord, IncidentRecord, NewIncident } from '../types';
+import { keywordAny, keywordOverlap, type KeywordDoc } from './baseline';
+import { EVAL_CASES, type EvalCase } from './cases';
+import { hitAtK, mean, recallAtK } from './metrics';
 
 export const EVAL_NOW = '2026-06-01T12:00:00.000Z';
 export const METHODS = ['incident-memory', 'keyword-any', 'keyword-overlap'] as const;

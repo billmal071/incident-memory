@@ -1,4 +1,4 @@
-import type { ChangeRecord, IncidentRecord, IssueComment, RunbookRecord } from './types.ts';
+import type { ChangeRecord, IncidentRecord, IssueComment, RunbookRecord } from './types';
 
 export interface IncidentSearch {
   resolvedOnly?: boolean;

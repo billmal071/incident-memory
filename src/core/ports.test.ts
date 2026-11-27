@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { FakeChanges, FakeConfluence, FakeJira, FakeLlm, FakeStore } from './ports.ts';
-import type { ChangeRecord, IncidentRecord, RunbookRecord } from './types.ts';
+import { FakeChanges, FakeConfluence, FakeJira, FakeLlm, FakeStore } from './ports';
+import type { ChangeRecord, IncidentRecord, RunbookRecord } from './types';
 
 const incident = (key: string, resolvedAt: string | null): IncidentRecord => ({
   issueKey: key,

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { SEED_RUNBOOKS, seedChanges, seedIncidents, simulatedIncident } from './index.ts';
+import { SEED_RUNBOOKS, seedChanges, seedIncidents, simulatedIncident } from './index';
 
 const NOW = '2026-06-01T12:00:00.000Z';
 const minutesAgo = (iso: string) => (Date.parse(NOW) - Date.parse(iso)) / 60_000;
