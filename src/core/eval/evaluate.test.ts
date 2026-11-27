@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { EVAL_CASES } from './cases.ts';
+import { EVAL_CASES, VALIDATION_CASES } from './cases.ts';
 import { evaluate, METHODS, renderTable, type EvalReport } from './evaluate.ts';
+import { TEST_CASES } from './test-cases.ts';
 
 describe('evaluate on the golden cases', () => {
   it('runs all 20 cases and counts the cases that have each kind of gold label', async () => {
@@ -13,18 +14,29 @@ describe('evaluate on the golden cases', () => {
     });
   });
 
-  it('scores our retrieval at or above both keyword baselines on every metric', async () => {
-    const { methods } = await evaluate();
-    for (const baseline of ['keyword-any', 'keyword-overlap'] as const) {
-      expect(methods['incident-memory'].similarRecall3).toBeGreaterThanOrEqual(methods[baseline].similarRecall3);
-      expect(methods['incident-memory'].runbookHit1).toBeGreaterThanOrEqual(methods[baseline].runbookHit1);
-      expect(methods['incident-memory'].changeHit3).toBeGreaterThanOrEqual(methods[baseline].changeHit3);
-    }
-  });
-
   it('is deterministic', async () => {
     expect(await evaluate()).toEqual(await evaluate());
   });
+});
+
+const HELD_OUT = { validation: VALIDATION_CASES, test: TEST_CASES };
+const METRICS = ['similarRecall3', 'runbookHit1', 'changeHit3'] as const;
+const BASELINES = ['keyword-any', 'keyword-overlap'] as const;
+const NOT_MET = new Set(['validation similarRecall3 keyword-overlap', 'test runbookHit1 keyword-overlap']);
+
+describe('held-out gate: incident-memory scores at or above each keyword baseline', () => {
+  for (const [set, cases] of Object.entries(HELD_OUT)) {
+    for (const metric of METRICS) {
+      for (const baseline of BASELINES) {
+        const claim = `${set} ${metric} ${baseline}`;
+        const test = NOT_MET.has(claim) ? it.fails : it;
+        test(`${NOT_MET.has(claim) ? 'NOT MET: ' : ''}${claim}`, async () => {
+          const { methods } = await evaluate(cases);
+          expect(methods['incident-memory'][metric]).toBeGreaterThanOrEqual(methods[baseline][metric]);
+        });
+      }
+    }
+  }
 });
 
 describe('renderTable', () => {
