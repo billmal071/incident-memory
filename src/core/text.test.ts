@@ -33,6 +33,10 @@ describe('tokenize', () => {
     expect(tokenize('TLS cert expired')).toEqual(['tls', 'cert', 'expir']);
   });
 
+  it('joins split phrases such as "roll back" and "timed out" when synonyms are on', () => {
+    expect(tokenize('Rolled back, requests timed out on sign-in', { synonyms: true })).toEqual(['rollback', 'request', 'timeout', 'login']);
+  });
+
   it('maps HTTP 5xx status codes together when synonyms are on', () => {
     expect(tokenize('502 and 503 errors', { synonyms: true })).toEqual(['5xx', '5xx', 'error']);
   });

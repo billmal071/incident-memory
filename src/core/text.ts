@@ -43,9 +43,19 @@ export interface TokenizeOptions {
   synonyms?: boolean;
 }
 
+const PHRASES: Array<[RegExp, string]> = [
+  [/\broll(?:ed|ing)?[\s-]+back\b/g, 'rollback'],
+  [/\btim(?:e|ed|ing)[\s-]+out\b/g, 'timeout'],
+  [/\b(?:sign(?:ed|ing)?|log(?:ged|ging)?)[\s-]+in\b/g, 'login'],
+];
+
+function joinPhrases(text: string): string {
+  return PHRASES.reduce((acc, [pattern, joined]) => acc.replace(pattern, joined), text);
+}
+
 export function tokenize(text: string, options: TokenizeOptions = {}): string[] {
-  return text
-    .toLowerCase()
+  const lower = text.toLowerCase();
+  return (options.synonyms ? joinPhrases(lower) : lower)
     .split(/[^a-z0-9]+/)
     .filter((raw) => raw.length > 1 && !STOPWORDS.has(raw))
     .map((raw) => normalise(raw, options.synonyms ?? false));
