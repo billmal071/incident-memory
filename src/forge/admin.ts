@@ -33,17 +33,7 @@ resolver.define('defaults', () =>
       await api.asUser().requestJira(route`/rest/api/3/project/search?maxResults=50`, { headers: { Accept: 'application/json' } }),
       'Jira projects',
     );
-    let spaces: Array<{ key: string; name: string }> = [];
-    try {
-      const response = await readJson<{ results?: Array<{ key: string; name: string }> }>(
-        await api.asUser().requestConfluence(route`/wiki/rest/api/space?limit=50`, { headers: { Accept: 'application/json' } }),
-        'Confluence spaces',
-      );
-      spaces = response.results ?? [];
-    } catch {
-      spaces = [];
-    }
-    return { projects: projects.values ?? [], spaces };
+    return { projects: projects.values ?? [] };
   }),
 );
 

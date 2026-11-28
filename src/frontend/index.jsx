@@ -20,7 +20,7 @@ const App = () => {
       if (!r.ok) return;
       const projects = r.result.projects.map((p) => p.key);
       if (projects.length) setProjectKey(projects[0]);
-      setHint(`Projects: ${projects.join(', ') || 'none'}. Spaces: ${r.result.spaces.map((s) => s.key).join(', ') || 'none visible'}.`);
+      setHint(`Jira projects you can use: ${projects.join(', ') || 'none'}.`);
     });
   }, []);
 

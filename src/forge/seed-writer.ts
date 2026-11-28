@@ -8,6 +8,7 @@ import { kvs } from '@forge/kvs';
 
 const JSON_HEADERS = { Accept: 'application/json', 'Content-Type': 'application/json' };
 const PAGE_ID = /^\d+$/;
+const SPACE_KEY = /^~?[A-Za-z0-9_-]{1,255}$/;
 
 const adf = (text: string) => ({ type: 'doc', version: 1, content: [{ type: 'paragraph', content: [{ type: 'text', text }] }] });
 const escapeHtml = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
@@ -65,9 +66,9 @@ export class ForgeSeedWriter implements SeedPorts {
   }
 
   async findPage(spaceKey: string, title: string): Promise<string | undefined> {
-    const response = await api
-      .asUser()
-      .requestConfluence(route`/wiki/rest/api/content?spaceKey=${spaceKey}&title=${title}&type=page&limit=1`, { headers: { Accept: 'application/json' } });
+    if (!SPACE_KEY.test(spaceKey) || /["\\]/.test(title)) throw new Error('Invalid space key or page title');
+    const cql = `type = page AND space = "${spaceKey}" AND title = "${title}"`;
+    const response = await api.asUser().requestConfluence(route`/wiki/rest/api/content/search?cql=${cql}&limit=1`, { headers: { Accept: 'application/json' } });
     const result = await readJson<{ results?: Array<{ id: string }> }>(response, 'Confluence page lookup');
     return result.results?.[0]?.id;
   }
