@@ -27,7 +27,14 @@ const App = () => {
   const run = async (fn, payload, summarise) => {
     setBusy(true);
     setMessage(null);
-    const r = await invoke(fn, payload);
+    let r;
+    try {
+      r = await invoke(fn, payload);
+    } catch (error) {
+      setBusy(false);
+      setMessage({ appearance: 'warning', text: 'Approve the access request if one appeared, then click the button again. ' + String(error && error.message ? error.message : error) });
+      return { ok: false };
+    }
     setBusy(false);
     setMessage(r.ok ? { appearance: 'confirmation', text: summarise(r.result) } : { appearance: 'error', text: r.error });
     return r;

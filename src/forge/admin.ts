@@ -19,6 +19,8 @@ async function guarded<T>(work: () => Promise<T>): Promise<{ ok: true; result: T
   try {
     return { ok: true, result: await work() };
   } catch (error) {
+    // Let the platform show its consent prompt when the user has not yet approved the app's scopes.
+    if (/authentication required/i.test((error as Error).message)) throw error;
     return { ok: false, error: (error as Error).message };
   }
 }
