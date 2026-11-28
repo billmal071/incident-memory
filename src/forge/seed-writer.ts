@@ -8,6 +8,7 @@ import { kvs, WhereConditions } from '@forge/kvs';
 
 const JSON_HEADERS = { Accept: 'application/json', 'Content-Type': 'application/json' };
 const PAGE_ID = /^\d+$/;
+const PROJECT_KEY = /^[A-Z][A-Z0-9_]{1,9}$/;
 const SPACE_KEY = /^~?[A-Za-z0-9_-]{1,255}$/;
 
 const adf = (text: string) => ({ type: 'doc', version: 1, content: [{ type: 'paragraph', content: [{ type: 'text', text }] }] });
@@ -21,6 +22,7 @@ interface IssueType {
 
 export class ForgeSeedWriter implements SeedPorts {
   async findDemoIssues(projectKey: string): Promise<FoundIssue[]> {
+    if (!PROJECT_KEY.test(projectKey)) throw new Error('Invalid project key');
     const jql = `project = "${projectKey}" AND labels = "${DEMO_LABEL}"`;
     const found: FoundIssue[] = [];
     let nextPageToken: string | undefined;
@@ -32,36 +34,51 @@ export class ForgeSeedWriter implements SeedPorts {
       });
       const page = await readJson<{ issues?: Array<{ key: string; fields: { labels?: string[]; created?: string } }>; nextPageToken?: string; isLast?: boolean }>(response, 'Jira search');
       found.push(...(page.issues ?? []).map((i) => ({ key: i.key, labels: i.fields.labels ?? [], ...(i.fields.created ? { createdAt: new Date(i.fields.created).toISOString() } : {}) })));
-      nextPageToken = page.isLast === false ? page.nextPageToken : undefined;
+      nextPageToken = page.nextPageToken;
     } while (nextPageToken);
     return found;
   }
 
   async createIssue(projectKey: string, draft: IssueDraft): Promise<string> {
+    if (!PROJECT_KEY.test(projectKey)) throw new Error('Invalid project key');
     const issueTypeId = await this.issueTypeId(projectKey);
+    // The seed-* marker is added last, so a half-created issue is never mistaken for a finished one.
+    const marker = draft.labels.filter((l) => l.startsWith('seed-'));
+    const labels = draft.labels.filter((l) => !l.startsWith('seed-'));
     const created = await readJson<{ key: string }>(
       await api.asUser().requestJira(route`/rest/api/3/issue`, {
         method: 'POST',
         headers: JSON_HEADERS,
         body: JSON.stringify({
-          fields: { project: { key: projectKey }, issuetype: { id: issueTypeId }, summary: draft.summary, description: adf(draft.description), labels: draft.labels },
+          fields: { project: { key: projectKey }, issuetype: { id: issueTypeId }, summary: draft.summary, description: adf(draft.description), labels },
         }),
       }),
       'Jira create issue',
     );
     const key = assertIssueKey(created.key);
-    for (const comment of draft.comments) {
-      await readJson(
-        await api.asUser().requestJira(route`/rest/api/3/issue/${key}/comment`, { method: 'POST', headers: JSON_HEADERS, body: JSON.stringify({ body: adf(comment) }) }),
-        'Jira add comment',
-      );
+    try {
+      for (const comment of draft.comments) {
+        await readJson(
+          await api.asUser().requestJira(route`/rest/api/3/issue/${key}/comment`, { method: 'POST', headers: JSON_HEADERS, body: JSON.stringify({ body: adf(comment) }) }),
+          'Jira add comment',
+        );
+      }
+      if (draft.resolved) await this.resolve(key);
+      const mark = await api.asUser().requestJira(route`/rest/api/3/issue/${key}`, {
+        method: 'PUT',
+        headers: JSON_HEADERS,
+        body: JSON.stringify({ update: { labels: marker.map((add) => ({ add })) } }),
+      });
+      if (!mark.ok) throw new Error(`Jira label update failed: ${mark.status}`);
+    } catch (error) {
+      await this.deleteIssue(key).catch(() => undefined);
+      throw error;
     }
-    if (draft.resolved) await this.resolve(key);
     return key;
   }
 
   async deleteIssue(key: string): Promise<void> {
-    const response = await api.asUser().requestJira(route`/rest/api/3/issue/${assertIssueKey(key)}`, { method: 'DELETE' });
+    const response = await api.asUser().requestJira(route`/rest/api/3/issue/${assertIssueKey(key)}?deleteSubtasks=true`, { method: 'DELETE' });
     if (!response.ok && response.status !== 404) throw new Error(`Jira delete issue failed: ${response.status}`);
   }
 

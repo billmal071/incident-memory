@@ -141,7 +141,10 @@ export async function loadDemo(ports: SeedPorts, target: SeedTarget, now: string
 export async function removeDemo(ports: SeedPorts, target: SeedTarget, now: string): Promise<RemoveReport> {
   const t = validateTarget(target);
   const report: RemoveReport = { issuesDeleted: 0, pagesDeleted: 0, changesDeleted: 0 };
+  const known = new Set(issueDrafts(now).flatMap((d) => d.labels.filter((l) => l.startsWith('seed-'))));
   for (const issue of await ports.findDemoIssues(t.projectKey)) {
+    // Only delete issues this loader created: a user label alone is not proof.
+    if (!issue.labels.some((l) => known.has(l))) continue;
     await ports.deleteIssue(issue.key);
     report.issuesDeleted += 1;
   }

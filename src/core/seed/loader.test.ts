@@ -111,6 +111,15 @@ describe('demo data loader', () => {
     expect(ports.changes.size).toBe(0);
   });
 
+  it('never deletes an issue that only carries the im-demo label', async () => {
+    const ports = new FakeSeedPorts();
+    await loadDemo(ports, TARGET, NOW);
+    ports.issues.set('KAN-900', { summary: 'Real incident', description: 'x', labels: ['incident', 'im-demo'], comments: [], resolved: true } as IssueDraft);
+    const report = await removeDemo(ports, TARGET, NOW);
+    expect(report.issuesDeleted).toBe(13);
+    expect([...ports.issues.keys()]).toEqual(['KAN-900']);
+  });
+
   it('rejects project and space keys that could alter a query', () => {
     expect(() => validateTarget({ projectKey: 'KAN" OR 1=1', spaceKey: 'IMDEMO' })).toThrow(/Project key/);
     expect(() => validateTarget({ projectKey: 'kan', spaceKey: 'IMDEMO' })).toThrow(/Project key/);
