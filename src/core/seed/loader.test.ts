@@ -10,9 +10,10 @@ class FakeSeedPorts implements SeedPorts {
   pages = new Map<string, PageDraft>();
   changes = new Map<string, ChangeRecord>();
   private n = 1;
+  createdAt = '2026-11-28T10:00:00.000Z';
 
   async findDemoIssues(): Promise<FoundIssue[]> {
-    return [...this.issues].map(([key, d]) => ({ key, labels: d.labels }));
+    return [...this.issues].map(([key, d]) => ({ key, labels: d.labels, createdAt: this.createdAt }));
   }
   async createIssue(_p: string, draft: IssueDraft): Promise<string> {
     const key = `KAN-${(this.n += 1)}`;
@@ -36,8 +37,10 @@ class FakeSeedPorts implements SeedPorts {
   async saveChanges(changes: ChangeRecord[]): Promise<void> {
     for (const c of changes) this.changes.set(c.id, c);
   }
-  async deleteChanges(changes: ChangeRecord[]): Promise<void> {
-    for (const c of changes) this.changes.delete(c.id);
+  async deleteChangesById(ids: string[]): Promise<number> {
+    let n = 0;
+    for (const id of ids) if (this.changes.delete(id)) n += 1;
+    return n;
   }
 }
 
@@ -76,6 +79,16 @@ describe('demo data loader', () => {
     expect(second.pagesExisting).toBe(pageDrafts().length);
     expect(second.liveIssueKey).toBe(first.liveIssueKey);
     expect(ports.issues.size).toBe(13);
+  });
+
+  it('anchors change times to the live incident and never duplicates change records on reload', async () => {
+    const ports = new FakeSeedPorts();
+    await loadDemo(ports, TARGET, NOW);
+    const countAfterFirst = ports.changes.size;
+    await loadDemo(ports, TARGET, '2026-11-28T15:30:00.000Z');
+    expect(ports.changes.size).toBe(countAfterFirst);
+    const deploy = ports.changes.get('CHG-301')!;
+    expect(Date.parse(ports.createdAt) - Date.parse(deploy.at)).toBe(20 * 60_000);
   });
 
   it('only creates what is missing', async () => {

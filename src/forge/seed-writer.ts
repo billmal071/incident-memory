@@ -4,7 +4,7 @@ import { DEMO_LABEL, type FoundIssue, type IssueDraft, type PageDraft, type Seed
 import { readJson } from './http';
 import { assertIssueKey } from './jira';
 import { changeKey } from './storage';
-import { kvs } from '@forge/kvs';
+import { kvs, WhereConditions } from '@forge/kvs';
 
 const JSON_HEADERS = { Accept: 'application/json', 'Content-Type': 'application/json' };
 const PAGE_ID = /^\d+$/;
@@ -28,10 +28,10 @@ export class ForgeSeedWriter implements SeedPorts {
       const response = await api.asUser().requestJira(route`/rest/api/3/search/jql`, {
         method: 'POST',
         headers: JSON_HEADERS,
-        body: JSON.stringify({ jql, maxResults: 100, fields: ['labels'], ...(nextPageToken ? { nextPageToken } : {}) }),
+        body: JSON.stringify({ jql, maxResults: 100, fields: ['labels', 'created'], ...(nextPageToken ? { nextPageToken } : {}) }),
       });
-      const page = await readJson<{ issues?: Array<{ key: string; fields: { labels?: string[] } }>; nextPageToken?: string; isLast?: boolean }>(response, 'Jira search');
-      found.push(...(page.issues ?? []).map((i) => ({ key: i.key, labels: i.fields.labels ?? [] })));
+      const page = await readJson<{ issues?: Array<{ key: string; fields: { labels?: string[]; created?: string } }>; nextPageToken?: string; isLast?: boolean }>(response, 'Jira search');
+      found.push(...(page.issues ?? []).map((i) => ({ key: i.key, labels: i.fields.labels ?? [], ...(i.fields.created ? { createdAt: new Date(i.fields.created).toISOString() } : {}) })));
       nextPageToken = page.isLast === false ? page.nextPageToken : undefined;
     } while (nextPageToken);
     return found;
@@ -102,8 +102,23 @@ export class ForgeSeedWriter implements SeedPorts {
     for (const change of changes) await kvs.set(changeKey(change), change);
   }
 
-  async deleteChanges(changes: ChangeRecord[]): Promise<void> {
-    for (const change of changes) await kvs.delete(changeKey(change));
+  async deleteChangesById(ids: string[]): Promise<number> {
+    const wanted = new Set(ids);
+    let deleted = 0;
+    let cursor: string | undefined;
+    do {
+      let builder = kvs.query().where('key', WhereConditions.beginsWith('change:')).limit(100);
+      if (cursor) builder = builder.cursor(cursor);
+      const page = await builder.getMany<ChangeRecord>();
+      for (const row of page.results) {
+        if (wanted.has(row.value.id)) {
+          await kvs.delete(row.key);
+          deleted += 1;
+        }
+      }
+      cursor = page.nextCursor;
+    } while (cursor);
+    return deleted;
   }
 
   private async issueTypeId(projectKey: string): Promise<string> {

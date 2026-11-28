@@ -1,10 +1,14 @@
 import React, { useEffect, useState } from 'react';
-import ForgeReconciler, { Button, Code, Heading, Inline, SectionMessage, Stack, Text, Textfield } from '@forge/react';
+import ForgeReconciler, { Button, Heading, Inline, SectionMessage, Stack, Text, Textfield } from '@forge/react';
 import { invoke } from '@forge/bridge';
 
-function lines(items) {
-  return items && items.length ? items.join('\n') : 'nothing found';
-}
+const List = ({ items }) => (
+  <Stack space="space.050">
+    {(items && items.length ? items : ['nothing found']).map((line) => (
+      <Text key={line}>{line}</Text>
+    ))}
+  </Stack>
+);
 
 const App = () => {
   const [projectKey, setProjectKey] = useState('');
@@ -84,11 +88,11 @@ const App = () => {
       {check ? (
         <Stack space="space.100">
           <Text>Similar incidents</Text>
-          <Code text={lines(check.similar)} />
+          <List items={check.similar} />
           <Text>Runbooks</Text>
-          <Code text={lines(check.runbooks)} />
+          <List items={check.runbooks} />
           <Text>Suspect changes</Text>
-          <Code text={lines(check.changes)} />
+          <List items={check.changes} />
         </Stack>
       ) : null}
     </Stack>

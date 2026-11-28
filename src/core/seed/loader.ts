@@ -32,6 +32,7 @@ export interface PageDraft {
 export interface FoundIssue {
   key: string;
   labels: string[];
+  createdAt?: string;
 }
 
 export interface SeedPorts {
@@ -42,7 +43,7 @@ export interface SeedPorts {
   createPage(spaceKey: string, draft: PageDraft): Promise<string>;
   deletePage(pageId: string): Promise<void>;
   saveChanges(changes: ChangeRecord[]): Promise<void>;
-  deleteChanges(changes: ChangeRecord[]): Promise<void>;
+  deleteChangesById(ids: string[]): Promise<number>;
 }
 
 export interface LoadReport {
@@ -126,7 +127,12 @@ export async function loadDemo(ports: SeedPorts, target: SeedTarget, now: string
     report.pagesCreated += 1;
   }
 
-  const changes = seedChanges(now);
+  // Anchor change times to the live incident so "20 minutes before the incident" stays true on every load,
+  // and replace earlier copies so repeated loads never duplicate records.
+  const live = existing.find((i) => i.labels.includes(LIVE_LABEL));
+  const anchor = live?.createdAt ?? now;
+  const changes = seedChanges(anchor);
+  await ports.deleteChangesById(changes.map((c) => c.id));
   await ports.saveChanges(changes);
   report.changesSaved = changes.length;
   return report;
@@ -145,8 +151,6 @@ export async function removeDemo(ports: SeedPorts, target: SeedTarget, now: stri
     await ports.deletePage(id);
     report.pagesDeleted += 1;
   }
-  const changes = seedChanges(now);
-  await ports.deleteChanges(changes);
-  report.changesDeleted = changes.length;
+  report.changesDeleted = await ports.deleteChangesById(seedChanges(now).map((c) => c.id));
   return report;
 }
