@@ -4,7 +4,7 @@ import { makeHandlers } from './handlers';
 import { ForgeJira } from './jira';
 import { KvsChanges, KvsStore } from './storage';
 
-function forgePorts(): Ports {
+export function forgePorts(): Ports {
   return { jira: new ForgeJira(), confluence: new ForgeConfluence(), changes: new KvsChanges(), store: new KvsStore() };
 }
 

@@ -1,0 +1,133 @@
+import api, { route } from '@forge/api';
+import type { ChangeRecord } from '../core/types';
+import { DEMO_LABEL, type FoundIssue, type IssueDraft, type PageDraft, type SeedPorts } from '../core/seed/loader';
+import { readJson } from './http';
+import { assertIssueKey } from './jira';
+import { changeKey } from './storage';
+import { kvs } from '@forge/kvs';
+
+const JSON_HEADERS = { Accept: 'application/json', 'Content-Type': 'application/json' };
+const PAGE_ID = /^\d+$/;
+
+const adf = (text: string) => ({ type: 'doc', version: 1, content: [{ type: 'paragraph', content: [{ type: 'text', text }] }] });
+const escapeHtml = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+
+interface IssueType {
+  id: string;
+  name: string;
+  subtask?: boolean;
+}
+
+export class ForgeSeedWriter implements SeedPorts {
+  async findDemoIssues(projectKey: string): Promise<FoundIssue[]> {
+    const jql = `project = "${projectKey}" AND labels = "${DEMO_LABEL}"`;
+    const found: FoundIssue[] = [];
+    let nextPageToken: string | undefined;
+    do {
+      const response = await api.asUser().requestJira(route`/rest/api/3/search/jql`, {
+        method: 'POST',
+        headers: JSON_HEADERS,
+        body: JSON.stringify({ jql, maxResults: 100, fields: ['labels'], ...(nextPageToken ? { nextPageToken } : {}) }),
+      });
+      const page = await readJson<{ issues?: Array<{ key: string; fields: { labels?: string[] } }>; nextPageToken?: string; isLast?: boolean }>(response, 'Jira search');
+      found.push(...(page.issues ?? []).map((i) => ({ key: i.key, labels: i.fields.labels ?? [] })));
+      nextPageToken = page.isLast === false ? page.nextPageToken : undefined;
+    } while (nextPageToken);
+    return found;
+  }
+
+  async createIssue(projectKey: string, draft: IssueDraft): Promise<string> {
+    const issueTypeId = await this.issueTypeId(projectKey);
+    const created = await readJson<{ key: string }>(
+      await api.asUser().requestJira(route`/rest/api/3/issue`, {
+        method: 'POST',
+        headers: JSON_HEADERS,
+        body: JSON.stringify({
+          fields: { project: { key: projectKey }, issuetype: { id: issueTypeId }, summary: draft.summary, description: adf(draft.description), labels: draft.labels },
+        }),
+      }),
+      'Jira create issue',
+    );
+    const key = assertIssueKey(created.key);
+    for (const comment of draft.comments) {
+      await readJson(
+        await api.asUser().requestJira(route`/rest/api/3/issue/${key}/comment`, { method: 'POST', headers: JSON_HEADERS, body: JSON.stringify({ body: adf(comment) }) }),
+        'Jira add comment',
+      );
+    }
+    if (draft.resolved) await this.resolve(key);
+    return key;
+  }
+
+  async deleteIssue(key: string): Promise<void> {
+    const response = await api.asUser().requestJira(route`/rest/api/3/issue/${assertIssueKey(key)}`, { method: 'DELETE' });
+    if (!response.ok && response.status !== 404) throw new Error(`Jira delete issue failed: ${response.status}`);
+  }
+
+  async findPage(spaceKey: string, title: string): Promise<string | undefined> {
+    const response = await api
+      .asUser()
+      .requestConfluence(route`/wiki/rest/api/content?spaceKey=${spaceKey}&title=${title}&type=page&limit=1`, { headers: { Accept: 'application/json' } });
+    const result = await readJson<{ results?: Array<{ id: string }> }>(response, 'Confluence page lookup');
+    return result.results?.[0]?.id;
+  }
+
+  async createPage(spaceKey: string, draft: PageDraft): Promise<string> {
+    const body = draft.body
+      .split('\n')
+      .map((line) => `<p>${escapeHtml(line)}</p>`)
+      .join('');
+    const response = await api.asUser().requestConfluence(route`/wiki/rest/api/content`, {
+      method: 'POST',
+      headers: JSON_HEADERS,
+      body: JSON.stringify({
+        type: 'page',
+        title: draft.title,
+        space: { key: spaceKey },
+        body: { storage: { value: body, representation: 'storage' } },
+        metadata: { labels: draft.labels.map((name) => ({ prefix: 'global', name })) },
+      }),
+    });
+    return (await readJson<{ id: string }>(response, 'Confluence create page')).id;
+  }
+
+  async deletePage(pageId: string): Promise<void> {
+    if (!PAGE_ID.test(pageId)) throw new Error(`"${pageId}" is not a Confluence page id`);
+    const response = await api.asUser().requestConfluence(route`/wiki/rest/api/content/${pageId}`, { method: 'DELETE' });
+    if (!response.ok && response.status !== 404) throw new Error(`Confluence delete page failed: ${response.status}`);
+  }
+
+  async saveChanges(changes: ChangeRecord[]): Promise<void> {
+    for (const change of changes) await kvs.set(changeKey(change), change);
+  }
+
+  async deleteChanges(changes: ChangeRecord[]): Promise<void> {
+    for (const change of changes) await kvs.delete(changeKey(change));
+  }
+
+  private async issueTypeId(projectKey: string): Promise<string> {
+    const project = await readJson<{ issueTypes?: IssueType[] }>(
+      await api.asUser().requestJira(route`/rest/api/3/project/${projectKey}`, { headers: { Accept: 'application/json' } }),
+      'Jira project',
+    );
+    const types = (project.issueTypes ?? []).filter((t) => !t.subtask);
+    const chosen = types.find((t) => t.name === 'Task') ?? types[0];
+    if (!chosen) throw new Error(`Project ${projectKey} has no usable issue type`);
+    return chosen.id;
+  }
+
+  private async resolve(key: string): Promise<void> {
+    const list = await readJson<{ transitions?: Array<{ id: string; name: string; to?: { statusCategory?: { key?: string } } }> }>(
+      await api.asUser().requestJira(route`/rest/api/3/issue/${key}/transitions`, { headers: { Accept: 'application/json' } }),
+      'Jira transitions',
+    );
+    const done = (list.transitions ?? []).find((t) => t.to?.statusCategory?.key === 'done') ?? (list.transitions ?? []).find((t) => /done|resolve|close/i.test(t.name));
+    if (!done) throw new Error(`No transition to a done status is available for ${key}`);
+    const response = await api.asUser().requestJira(route`/rest/api/3/issue/${key}/transitions`, {
+      method: 'POST',
+      headers: JSON_HEADERS,
+      body: JSON.stringify({ transition: { id: done.id } }),
+    });
+    if (!response.ok) throw new Error(`Jira transition failed: ${response.status}`);
+  }
+}

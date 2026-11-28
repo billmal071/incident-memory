@@ -145,7 +145,16 @@ modules:
     - key: incident-memory-llm
       model:
         - claude
+  jira:adminPage:
+    - key: incident-memory-admin
+      title: Incident Memory
+      resource: admin-ui
+      resolver:
+        function: admin-resolver
+      render: native
   function:
+    - key: admin-resolver
+      handler: index.adminHandler
     - key: findSimilarIncidents
       handler: index.findSimilarIncidents
     - key: findRunbooks
@@ -156,6 +165,9 @@ modules:
       handler: index.getInvestigation
     - key: fetchComments
       handler: index.fetchComments
+resources:
+  - key: admin-ui
+    path: src/frontend/index.jsx
 app:
   runtime:
     name: nodejs24.x
@@ -165,6 +177,9 @@ app:
 permissions:
   scopes:
     - read:jira-work
+    - write:jira-work
     - search:confluence
     - read:confluence-content.all
+    - write:confluence-content
+    - read:confluence-space.summary
     - storage:app
