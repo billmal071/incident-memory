@@ -114,7 +114,7 @@ describe('demo data loader', () => {
   it('never deletes an issue that only carries the im-demo label', async () => {
     const ports = new FakeSeedPorts();
     await loadDemo(ports, TARGET, NOW);
-    ports.issues.set('KAN-900', { summary: 'Real incident', description: 'x', labels: ['incident', 'im-demo'], comments: [], resolved: true } as IssueDraft);
+    ports.issues.set('KAN-900', { seedId: 'real', service: 'x', summary: 'Real incident', description: 'x', labels: ['incident', 'im-demo'], comments: [], resolved: true } as IssueDraft);
     const report = await removeDemo(ports, TARGET, NOW);
     expect(report.issuesDeleted).toBe(13);
     expect([...ports.issues.keys()]).toEqual(['KAN-900']);
