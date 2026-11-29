@@ -1,5 +1,6 @@
 import { changeWindow, DEFAULT_CHANGE_WINDOW_MINUTES, findSuspectChanges } from '../core/changes';
 import type { Ports } from '../core/ports';
+import { draftPostmortem as buildPostmortem } from '../core/postmortem';
 import { findRunbooks } from '../core/runbooks';
 import { findSimilarIncidents as rankSimilar } from '../core/similar';
 import type { IssueComment, NewIncident } from '../core/types';
@@ -97,6 +98,37 @@ export function makeHandlers(portsFor: () => Ports, clock: () => number = Date.n
         return investigation === undefined
           ? { ok: true as const, found: false, message: `No investigation is stored for ${key} yet.` }
           : { ok: true as const, found: true, investigation };
+      }),
+
+    // Read only: gathers evidence like the other actions and RETURNS the draft. Nothing is written
+    // to Jira, Confluence or storage.
+    draftPostmortem: (payload: ActionPayload) =>
+      run('draft-postmortem', async () => {
+        const ports = portsFor();
+        const key = issueKeyOf(payload);
+        if (!key) return fail('Open an incident issue or give an issue key.');
+        const record = await ports.jira.getIncident(key);
+        if (!record) return fail(notVisible(key));
+        const incident: NewIncident = { issueKey: record.issueKey, summary: record.summary, description: record.description, service: record.service, startedAt: record.createdAt };
+
+        const pool = await ports.jira.searchIncidents({ resolvedOnly: true });
+        const similar = rankSimilar(incident, pool, { now: now(), limit: DEFAULT_LIMIT }).map((s) => {
+          const past = pool.find((p) => p.issueKey === s.key)!;
+          return { key: s.key, summary: past.summary, score: s.score, rootCause: past.rootCause, resolution: past.resolution };
+        });
+        const pages = await ports.confluence.searchRunbooks({ label: RUNBOOK_LABEL });
+        const runbooks = findRunbooks(incident, pages, { limit: 3 }).map((r) => ({ pageId: r.pageId, title: r.title }));
+        const recent = record.service ? await ports.changes.query(changeWindow(incident)) : [];
+        const suspects = new Set(findSuspectChanges(incident, recent, { limit: 3 }).map((c) => c.id));
+        const changes = recent.filter((c) => suspects.has(c.id)).map((c) => ({ id: c.id, title: c.title, type: c.type, service: c.service, at: c.at }));
+
+        const draft = await buildPostmortem({
+          incident: { key: record.issueKey, summary: record.summary, description: record.description, createdAt: record.createdAt, service: record.service, comments: record.comments },
+          similar,
+          runbooks,
+          changes,
+        });
+        return { ok: true as const, draft };
       }),
 
     fetchComments: (payload: ActionPayload) =>

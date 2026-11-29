@@ -89,6 +89,34 @@ describe('Forge action exports', () => {
     expect(await actions.getInvestigation(fromIssue)).toEqual({ ok: true, found: false, message: 'No investigation is stored for OPS-9 yet.' });
   });
 
+  it('draft-postmortem returns a cited draft and writes nothing', async () => {
+    const kvs = mocks.kvs as FakeKvs;
+    await kvs.set('change:checkout-api:2026-06-01T11:40:00.000Z:CHG-1', {
+      id: 'CHG-1',
+      type: 'deploy',
+      service: 'checkout-api',
+      ref: 'checkout-api@3.8.0',
+      title: 'Release 3.8.0',
+      author: 'dev',
+      at: '2026-06-01T11:40:00.000Z',
+    });
+    const result = await actions.draftPostmortem(fromIssue);
+    expect(result).toMatchObject({ ok: true, draft: { issueKey: 'OPS-9' } });
+    const draft = (result as { draft: { markdown: string; hypotheses: { citations: string[] }[] } }).draft;
+    expect(draft.markdown).toContain('[CHG-1]');
+    expect(draft.markdown).toContain('[INC-1]');
+    expect(JSON.parse(JSON.stringify(result))).toEqual(result);
+    for (const product of [mocks.jira, mocks.confluence] as ReturnType<typeof fakeProduct>[]) {
+      expect(product.requests.every((r) => r.method === 'GET' || r.path === '/rest/api/3/search/jql')).toBe(true);
+    }
+    expect(mocks.asAppCalls).toBe(0);
+  });
+
+  it('draft-postmortem asks for an issue and reports an unreadable one', async () => {
+    expect(await actions.draftPostmortem({})).toEqual({ ok: false, error: 'Open an incident issue or give an issue key.' });
+    expect(await actions.draftPostmortem({ issueKey: 'NOPE-1' })).toMatchObject({ ok: false });
+  });
+
   it('turns a Jira error into an error result instead of throwing', async () => {
     mocks.jira = fakeProduct(() => ({ status: 500, body: { errorMessages: ['boom'] } }));
     expect(await actions.fetchComments(fromIssue)).toEqual({ ok: false, error: 'fetch-comments failed: Jira comments failed: 500 boom' });
