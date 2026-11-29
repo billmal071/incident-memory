@@ -139,6 +139,36 @@ describe('findRecentChanges action', () => {
   });
 });
 
+describe('investigate action', () => {
+  it('returns cited hypotheses with runbook next steps and writes nothing', async () => {
+    const p = ports();
+    const result = await handlers(p).investigate(fromIssue());
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    expect(result.status).toBe('ok');
+    const top = result.hypotheses[0]!;
+    expect(top.confidence).toBe('high');
+    expect(top.evidence.map((e) => e.citation)).toContain('CHG-301');
+    expect(top.nextSteps.length).toBeGreaterThan(0);
+    expect(top.nextSteps.every((s) => s.citation.startsWith('RB-'))).toBe(true);
+    expect(await p.store.get('investigation:OPS-9')).toBeUndefined();
+  });
+
+  it('returns an explicit insufficient-evidence result when nothing can be cited', async () => {
+    const p = ports({ jira: new FakeJira([live]), changes: new FakeChanges([]) });
+    expect(await handlers(p).investigate(fromIssue())).toMatchObject({ ok: true, status: 'insufficient-evidence', hypotheses: [] });
+  });
+
+  it('reports a hidden issue and asks for input', async () => {
+    expect(await handlers().investigate({ issueKey: 'SEC-1' })).toEqual({ ok: false, error: 'Issue SEC-1 was not found, or you do not have permission to see it.' });
+    expect(await handlers().investigate({})).toMatchObject({ ok: false });
+  });
+
+  it('returns the error as data when Jira fails', async () => {
+    expect(await handlers(ports({ jira: failingJira() })).investigate(fromIssue())).toEqual({ ok: false, error: 'investigate failed: Jira issue failed: 503' });
+  });
+});
+
 describe('getInvestigation action', () => {
   it('returns the stored investigation for an issue the user can see', async () => {
     const p = ports();

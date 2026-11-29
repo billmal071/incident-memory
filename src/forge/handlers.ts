@@ -1,4 +1,5 @@
 import { changeWindow, DEFAULT_CHANGE_WINDOW_MINUTES, findSuspectChanges } from '../core/changes';
+import { investigate as investigateEvidence } from '../core/investigate/index';
 import type { Ports } from '../core/ports';
 import { findRunbooks } from '../core/runbooks';
 import { findSimilarIncidents as rankSimilar } from '../core/similar';
@@ -85,6 +86,44 @@ export function makeHandlers(portsFor: () => Ports, clock: () => number = Date.n
           changes,
           ...emptyMessage(changes, `No changes to ${incident.service} in the ${windowMinutes} minutes before the incident started. ${NO_GUESS}`),
         };
+      }),
+
+    // Read only: gathers evidence with the same retrieval as the other actions and runs the pure,
+    // rule-based investigate(). It never writes to storage and never calls an LLM.
+    investigate: (payload: ActionPayload) =>
+      run('investigate', async () => {
+        const ports = portsFor();
+        const incident = await resolveIncident(ports, payload, now());
+        if (typeof incident === 'string') return fail(incident);
+        const key = issueKeyOf(payload);
+        const [pool, pages, recent, comments] = await Promise.all([
+          ports.jira.searchIncidents({ resolvedOnly: true }),
+          ports.confluence.searchRunbooks({ label: RUNBOOK_LABEL }),
+          incident.service ? ports.changes.query(changeWindow(incident, DEFAULT_CHANGE_WINDOW_MINUTES)) : Promise.resolve([]),
+          key ? ports.jira.getComments(key) : Promise.resolve([]),
+        ]);
+        const similar = rankSimilar(incident, pool, { now: now(), limit: DEFAULT_LIMIT });
+        const records = similar.map((s) => pool.find((p) => p.issueKey === s.key)!);
+        const runbooks = findRunbooks(incident, pages, {
+          limit: 3,
+          linkedFrom: records.map((r) => ({ key: r.issueKey, runbookIds: r.runbookIds })),
+        });
+        const changes = findSuspectChanges(incident, recent, { windowMinutes: DEFAULT_CHANGE_WINDOW_MINUTES, limit: 3 });
+        const result = investigateEvidence({
+          incident: { key: incident.issueKey, summary: incident.summary, description: incident.description, comments: comments.map((c) => c.body) },
+          similar: records.map((r) => ({
+            key: r.issueKey,
+            summary: cap(r.summary),
+            ...(r.rootCause ? { rootCause: cap(r.rootCause) } : {}),
+            ...(r.resolution ? { resolution: cap(r.resolution) } : {}),
+          })),
+          runbooks: runbooks.map((r) => ({ id: r.pageId, title: r.title, body: pages.find((p) => p.pageId === r.pageId)?.body ?? '' })),
+          changes: changes.map((c) => {
+            const type = recent.find((r) => r.id === c.id)?.type;
+            return { id: c.id, title: c.title, minutesBefore: c.minutesBefore, ...(type ? { type } : {}) };
+          }),
+        });
+        return { ok: true as const, issueKey: incident.issueKey, ...result };
       }),
 
     getInvestigation: (payload: ActionPayload) =>

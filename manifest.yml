@@ -75,6 +75,30 @@ modules:
           description: Affected service, used only with an incident description.
           required: false
       actionVerb: GET
+    - key: investigate-incident
+      name: Investigate
+      function: investigate
+      description: >
+        Returns up to 3 ranked, cited hypotheses for the likely cause of an incident, each with a
+        confidence label, evidence and next steps from matched runbooks, or an explicit
+        insufficient-evidence result. Rule based, read only, writes nothing.
+      inputs:
+        issueKey:
+          title: Issue key
+          type: string
+          description: Jira issue key of the incident. Leave empty when the chat is opened on the issue.
+          required: false
+        text:
+          title: Incident description
+          type: string
+          description: Symptoms of the incident, used only when there is no issue.
+          required: false
+        service:
+          title: Service
+          type: string
+          description: Affected service, used only with an incident description.
+          required: false
+      actionVerb: GET
     - key: get-investigation
       name: Get investigation
       function: getInvestigation
@@ -107,7 +131,7 @@ modules:
         You are Incident Memory, an assistant for on-call responders working a live incident.
 
         Use the actions to ground every answer: find-similar-incidents, find-runbooks,
-        find-recent-changes, get-investigation and fetch-comments. When the chat is opened on an
+        find-recent-changes, investigate-incident, get-investigation and fetch-comments. When the chat is opened on an
         issue, call them without an issue key. Otherwise ask for an issue key or a short
         description of the symptoms and the affected service.
 
@@ -130,6 +154,7 @@ modules:
         - find-similar-incidents
         - find-runbooks
         - find-recent-changes
+        - investigate-incident
         - get-investigation
         - fetch-comments
   rovo:mcp:
@@ -139,6 +164,7 @@ modules:
         - find-similar-incidents
         - find-runbooks
         - find-recent-changes
+        - investigate-incident
         - get-investigation
         - fetch-comments
   llm:
@@ -161,6 +187,8 @@ modules:
       handler: index.findRunbooks
     - key: findRecentChanges
       handler: index.findRecentChanges
+    - key: investigate
+      handler: index.investigate
     - key: getInvestigation
       handler: index.getInvestigation
     - key: fetchComments
