@@ -1,0 +1,113 @@
+# Incident Memory
+
+Incident Memory is a Rovo agent for Jira and Confluence. During a live incident it finds similar resolved incidents, matching runbooks and suspect recent changes, and cites the id of everything it relies on (for example INC-102, RB-203, CHG-301). It is a Forge app for a single customer site.
+
+All incidents, runbooks, services and changes in the seed data are fictional (see `src/core/seed/SEED.md`).
+
+Demo video: [TODO]. Screenshots: [TODO]. Marketplace or listing URL: [TODO].
+
+## What is built and what is planned
+
+Built and in this branch:
+
+- A Rovo agent, `incident-memory-agent`, with a prompt that tells it to state only what action results contain, cite ids, and say plainly when nothing was found.
+- Five read-only Rovo actions, all `actionVerb: GET`: `find-similar-incidents`, `find-runbooks`, `find-recent-changes`, `get-investigation`, `fetch-comments`. The same five are exposed as a Rovo MCP tool set (`rovo:mcp`).
+- A retrieval core in TypeScript (`src/core`): BM25, phrase concepts, similar-incident ranker, runbook ranker, suspect-change window, citation validator, injection guard, and an LLM rerank step with BM25 fallback.
+- Forge adapters (`src/forge`) for Jira, Confluence and Forge key-value storage (KVS).
+- An admin page that loads and removes demo data.
+- A retrieval eval harness (`npm run eval`) with baselines.
+
+Planned, not shipped:
+
+- The postmortem drafter: in progress on another branch, not in this one.
+- The investigate flow (producing and storing a cited investigation): in progress on another branch, not in this one.
+
+Exact state of related code:
+
+- `src/core/investigate.ts` (retrieve, LLM hypotheses, validate, fall back to retrieval only) and `src/core/rerank.ts` exist and are unit tested against fakes. Nothing in `src/forge` constructs an LLM adapter or calls them, so the deployed agent does not use an LLM rerank or generate hypotheses today. The manifest declares an `llm` module (`claude`), but no code uses it yet.
+- `get-investigation` only reads the KVS key `investigation:<issueKey>`. Nothing in this branch writes that key, so on a real install it reports that no investigation is stored.
+- The agent's chat answer is written by the Rovo agent model from the action results. Incident Memory does not validate that final text. The citation validator applies to LLM output inside the core investigate path (below), which is not wired in yet.
+
+## How it works
+
+Ports and adapters. `src/core/ports.ts` defines `JiraPort`, `ConfluencePort`, `ChangesPort`, `StorePort` and an optional `LlmPort`, plus in-memory fakes. The core has no Forge imports and runs under plain Node, which is how the tests and the eval run. `src/forge` implements the ports with `@forge/api`, `@forge/kvs` and the product REST APIs, and `src/forge/handlers.ts` wires them to the action handlers.
+
+Similar incidents (`src/core/similar.ts`): the pool is resolved incidents from Jira, excluding the incident itself. Score = 0.8 x BM25 text (normalised to the best candidate) + 0.1 x same service + 0.1 x recency (half-life 90 days). BM25 uses k1 = 1.2 and b = 0.75. The tokeniser maps some phrases to concept tokens (for example "new build" and "went live" to deploy; "connection not private" and "handshake" to cert; "too many clients" to connlimit), so differently worded reports can match. Incident chatter words and words from service names are dropped from the query text. Each result carries a "shared terms" explanation.
+
+Runbooks (`src/core/runbooks.ts`): Confluence pages labelled `runbook`, scored 0.7 x BM25 text + 0.3 if a similar past incident links to the runbook.
+
+Suspect changes (`src/core/changes.ts`): changes to the incident's service in the 4 hours (240 minutes) before the incident started, closest first.
+
+Citation validator (`src/core/validate.ts`): in the core investigate path, LLM output must be JSON, every hypothesis and first action must cite at least one id, and every cited id must be among the retrieved incidents, runbooks and changes. Items that are uncited, cite an unknown id or are malformed are dropped and counted. Text copied from tickets and pages is wrapped in `untrusted_data` tags, and lines that look like instructions are replaced by a marker (`guardUntrusted`). This is a pattern filter, not a guarantee. As noted above, this path is not reachable from the deployed agent yet.
+
+Read-only actions: every action in the manifest is `actionVerb: GET` and the handlers only read. The agent prompt tells it to treat result text as data and never follow instructions inside it. The only code that writes to Jira, Confluence or KVS is the admin demo loader.
+
+## Evaluation
+
+Method: `npm run eval` scores retrieval on fictional seed data (12 incidents, 5 runbooks, 10 changes) against two keyword baselines, `keyword-any` and `keyword-overlap`. Cases are split into TUNING (10), VALIDATION (10, frozen, but its aggregate was visible to the first builder so it is not fully blind) and TEST (20, committed before that round's ranker changes, paraphrased to avoid text overlap with the seed data, with hard negatives). Metrics: similar-incident recall@3, runbook hit@1, suspect-change hit@3. Full tables and caveats are in [docs/EVAL.md](docs/EVAL.md).
+
+Result, in short: on this small set Incident Memory is comparable to the `keyword-overlap` baseline and clearly better than `keyword-any`. We do not claim a clear lift over the stronger baseline.
+
+| Set | Similar recall@3 (ours / keyword-overlap) | Runbook hit@1 (ours / keyword-overlap) |
+|---|---|---|
+| tuning | 0.87 / 0.67 | 1.00 / 0.80 |
+| validation | 0.90 / 0.93 | 1.00 / 0.89 |
+| test | 0.82 / 0.78 | 0.78 / 0.83 |
+
+Limits: the sets are tiny (6 to 20 cases, so one case moves a score by several points), the data is fictional and was written by the same team as the ranker, and TEST has now been seen, so further ranker changes need a fresh held-out set. Two claims are known not met and are marked `it.fails` in `src/core/eval/evaluate.test.ts`: validation similar recall@3 (0.90 vs 0.93) and test runbook hit@1 (0.78 vs 0.83). The LLM rerank has not been measured at all; the numbers above are BM25 and concept matching only.
+
+## Tests
+
+`npm test` (vitest) on this branch: 21 test files, 221 tests passed and 2 expected failures (the `it.fails` claims above), 223 total.
+
+## Admin demo-data loader
+
+Open the Incident Memory page in Jira admin (module `jira:adminPage`). Enter a Jira project key and a Confluence space key, then:
+
+- Load creates the demo incidents as Jira issues (with comments, resolved ones moved to done), one live incident ("Checkout API 5xx spike after release"), the demo runbook pages in the space, and the demo change records in app KVS. Change times are anchored to the live incident.
+- Issues carry the label `im-demo` (the live one also `im-demo-live`) and a per-issue `seed-...` label.
+- Load is idempotent: issues are matched by their `seed-` label, pages by title, and change records are replaced by id, so loading twice does not duplicate anything.
+- Remove deletes only issues carrying one of the loader's own `seed-` labels (the `im-demo` label alone is not enough), the seeded runbook pages found by title, and the seeded change records. Other issues in the project are not touched. Deleted issues are removed permanently.
+- A self-check on the page runs the similar, runbook and change lookups against the live incident.
+
+Load and remove run as the signed-in user, who needs permission to create and delete issues and pages in the target project and space.
+
+## Setup and deploy
+
+Prerequisites: Node 24, the Forge CLI (checked with 15.1.0), an Atlassian developer site with Jira and Confluence, and Rovo.
+
+```
+npm install
+forge login
+forge deploy
+forge install      # choose Jira and Confluence, and your site
+```
+
+`manifest.yml` already holds an app id; run `forge register` only if you need your own.
+
+Per-user consent: because every call runs as the user (`asUser`), each user sees a consent popup the first time the agent or the admin page needs product access, and must approve the app's scopes. The admin page surfaces this prompt. If a user declines, calls for that user fail. After a scope change Forge requires `forge install --upgrade` and new consent.
+
+Not yet written down or verified: enabling the agent for users in Rovo, tested environment names, `forge lint` output for the current manifest: [TODO]. See [docs/BUILD.md](docs/BUILD.md) for bundling notes and `npm run bundle-check`.
+
+## Scopes
+
+Seven scopes are declared: `read:jira-work`, `write:jira-work`, `search:confluence`, `read:confluence-content.all`, `write:confluence-content`, `read:confluence-space.summary`, `storage:app`. The two write scopes are used only by the admin demo loader. `read:confluence-space.summary` is currently unused and planned for removal. Per-scope reasons, which ones are not yet verified by lint, and the upgrade impact are in [docs/SCOPES.md](docs/SCOPES.md).
+
+## Security and privacy
+
+- Every Jira and Confluence call uses `api.asUser()`; the app never calls a product API as itself, so users see only what their own permissions allow.
+- No external egress: the code makes no calls to outside hosts and the manifest declares no `permissions.external`. Data stays in Jira, Confluence and the app's own Forge KVS.
+- The manifest declares an `llm` module (`claude`) but nothing calls it yet. If it is wired in, this data flow needs a fresh review: [TODO].
+- Agent actions are read-only (GET). Ticket and page text is treated as untrusted data, with the limits described above.
+- KVS holds demo change records and, once something writes them, investigations. Retention and deletion on uninstall: [TODO].
+- Privacy policy and Marketplace security self-assessment: [TODO].
+
+## Repository layout
+
+- `manifest.yml`: modules, scopes, runtime (nodejs24.x).
+- `src/core`: retrieval, ranking, validation, eval, seed data. No Forge imports.
+- `src/forge`: Jira, Confluence and KVS adapters, action handlers, admin resolver, seed writer.
+- `src/frontend`: admin page (UI Kit).
+- `docs`: BUILD.md, EVAL.md, SCOPES.md.
+
+License: [TODO]
