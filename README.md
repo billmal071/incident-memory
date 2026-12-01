@@ -40,7 +40,7 @@ Runbooks (`src/core/runbooks.ts`): Confluence pages labelled `runbook`, scored 0
 
 Suspect changes (`src/core/changes.ts`): changes to the incident's service in the 4 hours (240 minutes) before the incident started, closest first.
 
-Citation validator (`src/core/validate.ts`): in the core investigate path, LLM output must be JSON, every hypothesis and first action must cite at least one id, and every cited id must be among the retrieved incidents, runbooks and changes. Items that are uncited, cite an unknown id or are malformed are dropped and counted. Text copied from tickets and pages is wrapped in `untrusted_data` tags, and lines that look like instructions are replaced by a marker (`guardUntrusted`). This is a pattern filter, not a guarantee. That LLM path is not reachable from the deployed agent yet. The shipped `investigate-incident` and `draft-postmortem` actions use the same validator on rule-based output, and `sanitizeInline` replaces square brackets and instruction-like text in ticket text instead of wrapping it in `untrusted_data` tags.
+Citation validator (`src/core/validate.ts`): in the core investigate path, LLM output must be JSON, every hypothesis and first action must cite at least one id, and every cited id must be among the retrieved incidents, runbooks and changes. Items that are uncited, cite an unknown id or are malformed are dropped and counted. Text copied from tickets and pages is wrapped in `untrusted_data` tags, and lines that look like instructions are replaced by a marker (`guardUntrusted`). This is a pattern filter, not a guarantee. That LLM path is not reachable from the deployed agent yet. The shipped `investigate-incident` and `draft-postmortem` actions use the same validator on rule-based output, and `sanitizeInline` replaces square brackets and instruction-like text in ticket text (the instruction filter can over-match, so a legitimate root cause such as "proxy must act as a fallback" may be replaced by a marker) instead of wrapping it in `untrusted_data` tags.
 
 Read-only actions: every action in the manifest is `actionVerb: GET` and the handlers only read. The agent prompt tells it to treat result text as data and never follow instructions inside it. The only code that writes to Jira, Confluence or KVS is the admin demo loader.
 
@@ -60,7 +60,7 @@ Limits: the sets are tiny (6 to 20 cases, so one case moves a score by several p
 
 ## Tests
 
-`npm test` (vitest) on this branch: 23 test files, 257 tests passed and 2 expected failures (the `it.fails` claims above), 259 total.
+`npm test` (vitest) on this branch: 23 test files, 258 tests passed and 2 expected failures (the `it.fails` claims above), 260 total.
 
 ## Admin demo-data loader
 
