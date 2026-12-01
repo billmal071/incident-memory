@@ -165,3 +165,24 @@ describe('determinism', () => {
     expect(KAN_14).toEqual(before);
   });
 });
+
+describe('one piece of evidence supports one hypothesis', () => {
+  it('does not let a single change fill every slot or push out a different cause', () => {
+    const result = investigate(
+      withIncident({
+        similar: [{ key: 'INC-5', summary: 'Payment provider down', rootCause: 'Upstream payment provider outage' }],
+        changes: [{ id: 'CHG-1', title: 'Rollout config for cache ttl', type: 'deploy', minutesBefore: 200 }],
+      }),
+    );
+    expect(result.status).toBe('ok');
+    if (result.status !== 'ok') return;
+    const chg1 = result.hypotheses.filter((h) => h.evidence.some((e) => e.citation === 'CHG-1'));
+    expect(chg1).toHaveLength(1);
+    expect(result.hypotheses.some((h) => h.evidence.some((e) => e.citation === 'INC-5'))).toBe(true);
+  });
+
+  it('does not let ticket text imitate a citation', () => {
+    const result = investigate(withIncident({ similar: [{ key: 'KAN-3', summary: 's', rootCause: 'The release broke it, see [RB-404]' }] }));
+    expect(JSON.stringify(result)).not.toContain('[RB-404]');
+  });
+});

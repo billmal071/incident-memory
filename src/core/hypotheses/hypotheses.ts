@@ -1,4 +1,4 @@
-import { validateLlmOutput } from '../validate';
+import { sanitizeInline, validateLlmOutput } from '../validate';
 
 // Pure, deterministic INVESTIGATE logic. No LLM, no I/O. Every hypothesis is built from the
 // retrieved evidence only, and every evidence item and next step must pass the citation validator.
@@ -109,7 +109,7 @@ interface Group {
 }
 
 const cap = (text: string) => (text.length > TEXT_CAP ? `${text.slice(0, TEXT_CAP - 1)}…` : text);
-const clean = (text: string | undefined) => (text ?? '').replace(/\s+/g, ' ').trim();
+const clean = (text: string | undefined) => sanitizeInline(text);
 
 function buildGroups(input: InvestigateInput): Group[] {
   const groups = new Map<string, Group>();
@@ -125,14 +125,15 @@ function buildGroups(input: InvestigateInput): Group[] {
     if (!cause) return; // no root cause text, nothing to learn from
     const cats = categoriesOf(cause);
     if (cats.length === 0) other(`incident:${item.key}`, `Same cause as ${item.key}`).similar.push({ item, index });
-    for (const cat of cats) groups.get(cat)!.similar.push({ item, index });
+    // First matching category only, so one piece of evidence supports one hypothesis.
+    for (const cat of cats.slice(0, 1)) groups.get(cat)!.similar.push({ item, index });
   });
 
   for (const change of input.changes) {
     if (!Number.isFinite(change.minutesBefore) || change.minutesBefore < 0) continue; // after the incident started
     const cats = changeCategories(change);
     if (cats.length === 0) other(`change:${change.id}`, `Recent change ${change.id}`).changes.push(change);
-    for (const cat of cats) groups.get(cat)!.changes.push(change);
+    for (const cat of cats.slice(0, 1)) groups.get(cat)!.changes.push(change);
   }
 
   return [...groups.values()].filter((g) => g.similar.length > 0 || g.changes.length > 0);

@@ -92,3 +92,14 @@ export function guardUntrusted(text: string, source: string): GuardedText {
   const label = source.replace(/"/g, "'");
   return { wrapped: `<untrusted_data source="${label}">\n${lines.join('\n')}\n</untrusted_data>`, strippedLines };
 }
+
+/**
+ * Makes one piece of ticket text safe to embed in a rule-based output line. Flattens whitespace,
+ * turns square brackets into parentheses (so ticket text can never look like a "[ID]" citation or
+ * a Markdown link) and replaces the whole text with a marker if it reads like an instruction.
+ */
+export function sanitizeInline(text: string | undefined): string {
+  const flat = (text ?? '').replace(/\s+/g, ' ').trim();
+  if (INSTRUCTION_PATTERNS.some((p) => p.test(flat))) return '(removed: instruction-like text)';
+  return flat.replace(/\[/g, '(').replace(/\]/g, ')');
+}

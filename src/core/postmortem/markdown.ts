@@ -6,7 +6,7 @@ const cite = (c: Claim): string => `${c.text} ${c.citations.map((id) => `[${id}]
 
 const bullets = (items: string[]): string => (items.length === 0 ? NONE : items.map((i) => `- ${i}`).join('\n'));
 
-/** Renders the validated structure. Every line comes from a cited claim, so nothing uncited can appear. */
+/** Renders the validated structure. Every claim carries its citation, and ticket text is sanitised before it gets here so it cannot imitate one. */
 export function renderMarkdown(draft: PostmortemStructure): string {
   const hypotheses = draft.hypotheses.map((h, i) => `${i + 1}. ${cite(h)} (confidence ${h.confidence.toFixed(2)})`);
   return [

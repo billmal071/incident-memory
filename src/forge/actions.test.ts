@@ -112,6 +112,15 @@ describe('Forge action exports', () => {
     expect(mocks.asAppCalls).toBe(0);
   });
 
+  it('investigate returns a result and makes no write request and no asApp call', async () => {
+    const result = await actions.investigate(fromIssue);
+    expect(result).toMatchObject({ ok: true });
+    for (const product of [mocks.jira, mocks.confluence] as ReturnType<typeof fakeProduct>[]) {
+      expect(product.requests.every((r) => r.method === 'GET' || r.path === '/rest/api/3/search/jql')).toBe(true);
+    }
+    expect(mocks.asAppCalls).toBe(0);
+  });
+
   it('draft-postmortem asks for an issue and reports an unreadable one', async () => {
     expect(await actions.draftPostmortem({})).toEqual({ ok: false, error: 'Open an incident issue or give an issue key.' });
     expect(await actions.draftPostmortem({ issueKey: 'NOPE-1' })).toMatchObject({ ok: false });

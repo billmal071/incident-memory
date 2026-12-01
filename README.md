@@ -11,22 +11,24 @@ Demo video: [TODO]. Screenshots: [TODO]. Marketplace or listing URL: [TODO].
 Built and in this branch:
 
 - A Rovo agent, `incident-memory-agent`, with a prompt that tells it to state only what action results contain, cite ids, and say plainly when nothing was found.
-- Five read-only Rovo actions, all `actionVerb: GET`: `find-similar-incidents`, `find-runbooks`, `find-recent-changes`, `get-investigation`, `fetch-comments`. The same five are exposed as a Rovo MCP tool set (`rovo:mcp`).
+- Seven read-only Rovo actions, all `actionVerb: GET`: `find-similar-incidents`, `find-runbooks`, `find-recent-changes`, `investigate-incident`, `draft-postmortem`, `get-investigation`, `fetch-comments`. The same seven are exposed as a Rovo MCP tool set (`rovo:mcp`).
 - A retrieval core in TypeScript (`src/core`): BM25, phrase concepts, similar-incident ranker, runbook ranker, suspect-change window, citation validator, injection guard, and an LLM rerank step with BM25 fallback.
 - Forge adapters (`src/forge`) for Jira, Confluence and Forge key-value storage (KVS).
 - An admin page that loads and removes demo data.
 - A retrieval eval harness (`npm run eval`) with baselines.
 
-Planned, not shipped:
+Also built, read-only, rule-based and with no LLM call (unit tested; not yet verified on a live Rovo install):
 
-- The postmortem drafter (`draftPostmortem`, rule-based, no LLM, read-only: it returns a cited draft and writes nothing). Built and unit tested; not yet verified on a live Rovo install.
-- The investigate action (`investigate`, rule-based ranked hypotheses with a plain-language confidence reason, every evidence item cited). Read-only: it does not store an investigation, so `get-investigation` still has no writer.
+- `draft-postmortem` (`draftPostmortem`): returns a cited postmortem draft and writes nothing. Ticket text is sanitised so it cannot imitate a citation, a link or an instruction.
+- `investigate-incident` (`investigate`): returns up to three ranked hypotheses, each with a plain-language confidence reason, cited evidence and runbook next steps, or an explicit "insufficient evidence" result. Each piece of evidence supports only one hypothesis. It does not store an investigation, so `get-investigation` still has no writer.
+
+Planned, not shipped: LLM-written postmortem or hypothesis text, a Jira issue panel, a Teamwork Graph connector.
 
 Exact state of related code:
 
 - `src/core/investigate.ts` (retrieve, LLM hypotheses, validate, fall back to retrieval only) and `src/core/rerank.ts` exist and are unit tested against fakes. Nothing in `src/forge` constructs an LLM adapter or calls them, so the deployed agent does not use an LLM rerank or generate hypotheses today. The manifest declares an `llm` module (`claude`), but no code uses it yet.
 - `get-investigation` only reads the KVS key `investigation:<issueKey>`. Nothing in this branch writes that key, so on a real install it reports that no investigation is stored.
-- The agent's chat answer is written by the Rovo agent model from the action results. Incident Memory does not validate that final text. The citation validator applies to LLM output inside the core investigate path (below), which is not wired in yet.
+- The agent's chat answer is written by the Rovo agent model from the action results. Incident Memory does not validate that final text. The citation validator is applied to the rule-based output of `investigate-incident` and `draft-postmortem`; the LLM path in `src/core/investigate.ts` (below) is not wired in yet. Older actions (`find-similar-incidents`, `fetch-comments`) return ticket text without the sanitiser.
 
 ## How it works
 
@@ -38,7 +40,7 @@ Runbooks (`src/core/runbooks.ts`): Confluence pages labelled `runbook`, scored 0
 
 Suspect changes (`src/core/changes.ts`): changes to the incident's service in the 4 hours (240 minutes) before the incident started, closest first.
 
-Citation validator (`src/core/validate.ts`): in the core investigate path, LLM output must be JSON, every hypothesis and first action must cite at least one id, and every cited id must be among the retrieved incidents, runbooks and changes. Items that are uncited, cite an unknown id or are malformed are dropped and counted. Text copied from tickets and pages is wrapped in `untrusted_data` tags, and lines that look like instructions are replaced by a marker (`guardUntrusted`). This is a pattern filter, not a guarantee. As noted above, this path is not reachable from the deployed agent yet.
+Citation validator (`src/core/validate.ts`): in the core investigate path, LLM output must be JSON, every hypothesis and first action must cite at least one id, and every cited id must be among the retrieved incidents, runbooks and changes. Items that are uncited, cite an unknown id or are malformed are dropped and counted. Text copied from tickets and pages is wrapped in `untrusted_data` tags, and lines that look like instructions are replaced by a marker (`guardUntrusted`). This is a pattern filter, not a guarantee. That LLM path is not reachable from the deployed agent yet. The shipped `investigate-incident` and `draft-postmortem` actions use the same validator on rule-based output, and `sanitizeInline` replaces square brackets and instruction-like text in ticket text instead of wrapping it in `untrusted_data` tags.
 
 Read-only actions: every action in the manifest is `actionVerb: GET` and the handlers only read. The agent prompt tells it to treat result text as data and never follow instructions inside it. The only code that writes to Jira, Confluence or KVS is the admin demo loader.
 
@@ -58,7 +60,7 @@ Limits: the sets are tiny (6 to 20 cases, so one case moves a score by several p
 
 ## Tests
 
-`npm test` (vitest) on this branch: 21 test files, 221 tests passed and 2 expected failures (the `it.fails` claims above), 223 total.
+`npm test` (vitest) on this branch: 23 test files, 257 tests passed and 2 expected failures (the `it.fails` claims above), 259 total.
 
 ## Admin demo-data loader
 

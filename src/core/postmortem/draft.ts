@@ -1,5 +1,5 @@
+import { sanitizeInline, validateLlmOutput } from '../validate';
 import type { DroppedCounts, Hypothesis } from '../types';
-import { validateLlmOutput } from '../validate';
 import { renderMarkdown } from './markdown';
 import type { Claim, PostmortemChange, PostmortemDraft, PostmortemInput, Section, TimelineEntry } from './types';
 
@@ -165,9 +165,9 @@ function validTime(value: string): string {
   return Number.isNaN(Date.parse(value)) ? '' : new Date(value).toISOString();
 }
 
-/** Collapses whitespace so ticket text cannot break the Markdown layout, and caps its length. */
+/** Makes ticket text safe (no fake [ID] citations, links or instruction lines), flattens it and caps its length. */
 function clean(text: string): string {
-  const flat = text.replace(/\s+/g, ' ').trim();
+  const flat = sanitizeInline(text);
   return flat.length > TEXT_CAP ? `${flat.slice(0, TEXT_CAP - 1)}…` : flat;
 }
 
