@@ -8,4 +8,4 @@ export function forgePorts(): Ports {
   return { jira: new ForgeJira(), confluence: new ForgeConfluence(), changes: new KvsChanges(), store: new KvsStore() };
 }
 
-export const { findSimilarIncidents, findRunbooks, findRecentChanges, getInvestigation, fetchComments, draftPostmortem } = makeHandlers(forgePorts);
+export const { findSimilarIncidents, findRunbooks, findRecentChanges, investigate, getInvestigation, fetchComments, draftPostmortem } = makeHandlers(forgePorts);
