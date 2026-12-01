@@ -19,8 +19,8 @@ Built and in this branch:
 
 Planned, not shipped:
 
-- The postmortem drafter: in progress on another branch, not in this one.
-- The investigate flow (producing and storing a cited investigation): in progress on another branch, not in this one.
+- The postmortem drafter (`draftPostmortem`, rule-based, no LLM, read-only: it returns a cited draft and writes nothing). Built and unit tested; not yet verified on a live Rovo install.
+- The investigate action (`investigate`, rule-based ranked hypotheses with a plain-language confidence reason, every evidence item cited). Read-only: it does not store an investigation, so `get-investigation` still has no writer.
 
 Exact state of related code:
 
