@@ -145,7 +145,8 @@ export function makeHandlers(portsFor: () => Ports, clock: () => number = Date.n
         if (!(await ports.jira.getIncident(key))) return fail(notVisible(key));
         const investigation = await ports.store.get<{ sources?: Partial<Sources> }>(investigationKey(key));
         if (investigation === undefined) return { ok: true as const, found: false, message: `No investigation is stored for ${key} yet.` };
-        if (!(await canSeeSources(ports, key, investigation.sources ?? {}))) {
+        // A copy without recorded sources cannot be checked against what this reader may see, so it is not shown.
+        if (!investigation.sources || !(await canSeeSources(ports, key, investigation.sources))) {
           return {
             ok: true as const,
             found: false,

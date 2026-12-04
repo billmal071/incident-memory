@@ -239,10 +239,17 @@ describe('investigate action', () => {
 });
 
 describe('getInvestigation action', () => {
-  it('returns the stored investigation for an issue the user can see', async () => {
+  it('does not return a stored copy that has no recorded sources', async () => {
     const p = ports();
     await p.store.set('investigation:OPS-9', { issueKey: 'OPS-9', mode: 'retrieval-only' });
-    expect(await handlers(p).getInvestigation(fromIssue())).toEqual({ ok: true, found: true, investigation: { issueKey: 'OPS-9', mode: 'retrieval-only' } });
+    const result = (await handlers(p).getInvestigation(fromIssue())) as { found: boolean };
+    expect(result.found).toBe(false);
+  });
+
+  it('returns the stored investigation for an issue the user can see', async () => {
+    const p = ports();
+    await p.store.set('investigation:OPS-9', { issueKey: 'OPS-9', mode: 'retrieval-only', sources: { incidents: [], runbooks: [], comments: [] } });
+    expect(await handlers(p).getInvestigation(fromIssue())).toEqual({ ok: true, found: true, investigation: { issueKey: 'OPS-9', mode: 'retrieval-only', sources: { incidents: [], runbooks: [], comments: [] } } });
   });
 
   it('returns what the investigate action stored', async () => {

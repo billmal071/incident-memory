@@ -79,10 +79,23 @@ export interface GuardedText {
   strippedLines: number;
 }
 
+/**
+ * Removes every untrusted_data tag from the text. One pass is not enough: removing the inner tag of
+ * "</untrusted_</untrusted_data>data>" leaves a fresh closing tag behind, so we repeat until the text
+ * stops changing.
+ */
+function stripDelimiters(text: string): string {
+  let current = text;
+  for (;;) {
+    const next = current.replace(DELIMITER, '');
+    if (next === current) return current;
+    current = next;
+  }
+}
+
 export function guardUntrusted(text: string, source: string): GuardedText {
   let strippedLines = 0;
-  const lines = text
-    .replace(DELIMITER, '')
+  const lines = stripDelimiters(text)
     .split('\n')
     .map((line) => {
       if (!INSTRUCTION_PATTERNS.some((p) => p.test(line))) return line;

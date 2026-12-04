@@ -126,6 +126,11 @@ const SYSTEM_PROMPT = [
   '{"hypotheses":[{"text":string,"confidence":number,"citations":[id]}],"firstActions":[{"text":string,"citations":[id]}]}',
 ].join('\n');
 
+/** Ids and types are printed outside the data blocks, so keep only characters an id or type can legitimately contain. */
+function plainToken(value: string): string {
+  return value.replace(/[^A-Za-z0-9_.-]/g, '').slice(0, 40) || 'unknown';
+}
+
 export function buildHypothesisPrompt(input: InvestigateInput): LlmRequest {
   const { incident } = input;
   const changes = input.changes.filter((c) => Number.isFinite(c.minutesBefore) && c.minutesBefore >= 0);
@@ -139,7 +144,7 @@ export function buildHypothesisPrompt(input: InvestigateInput): LlmRequest {
     'Candidate runbooks:',
     ...input.runbooks.map((r) => [`[${r.id}]`, guardUntrusted(`${r.title}\n${r.body.slice(0, RUNBOOK_BODY_CAP)}`, `page ${r.id}`).wrapped].join('\n')),
     'Changes to the same service shortly before the start:',
-    ...changes.map((c) => [`[${c.id}] ${c.type ?? 'change'}, ${c.minutesBefore} min before the start`, guardUntrusted(c.title, `change ${c.id}`).wrapped].join('\n')),
+    ...changes.map((c) => [`[${plainToken(c.id)}] ${plainToken(c.type ?? 'change')}, ${c.minutesBefore} min before the start`, guardUntrusted(c.title, `change ${c.id}`).wrapped].join('\n')),
   ];
   return { system: SYSTEM_PROMPT, prompt: sections.join('\n\n') };
 }
