@@ -22,7 +22,15 @@ Also built, read-only, rule-based and with no LLM call (unit tested; not yet ver
 - `draft-postmortem` (`draftPostmortem`): returns a cited postmortem draft and writes nothing. Ticket text is sanitised so it cannot imitate a citation, a link or an instruction.
 - `investigate-incident` (`investigate`): returns up to three ranked hypotheses, each with a plain-language confidence reason, cited evidence and runbook next steps, or an explicit "insufficient evidence" result. Each piece of evidence supports only one hypothesis. It does not store an investigation, so `get-investigation` still has no writer.
 
-Planned, not shipped: LLM-written postmortem or hypothesis text, a Jira issue panel, a Teamwork Graph connector.
+Also built: a Teamwork Graph connector (`graph:connector`, key `incident-memory-changes`), unit tested against a fake graph and the SDK mocked, NOT yet verified on a live site (see [docs/TEAMWORK-GRAPH.md](docs/TEAMWORK-GRAPH.md)):
+
+- Writes deploy and config change records into the Teamwork Graph as `atlassian:deployment` objects (production environment, one pipeline per service and change type), visible to everyone on the site.
+- Associates each deployment with the Jira incidents it is a suspect for (`issueIdOrKeys`), using the same suspect-change ranking as `find-recent-changes`: changes to the incident's service in the 240 minutes before it started, closest three.
+- Runs when an admin connects it in Atlassian Administration, and again whenever demo data is loaded on the admin page while connected; removing demo data deletes the demo deployments from the graph.
+- Commit and PR records are not ingested: `atlassian:commit` needs a repository and a changed-file list that the records do not have. They are reported as skipped.
+- It only writes. It does not read from the Teamwork Graph API (that needs Atlassian to allowlist the app, and connector data cannot be queried through that API yet).
+
+Planned, not shipped: LLM-written postmortem or hypothesis text, a Jira issue panel, reading Teamwork Graph data back into the suspect-change ranking.
 
 Exact state of related code:
 
@@ -32,7 +40,7 @@ Exact state of related code:
 
 ## How it works
 
-Ports and adapters. `src/core/ports.ts` defines `JiraPort`, `ConfluencePort`, `ChangesPort`, `StorePort` and an optional `LlmPort`, plus in-memory fakes. The core has no Forge imports and runs under plain Node, which is how the tests and the eval run. `src/forge` implements the ports with `@forge/api`, `@forge/kvs` and the product REST APIs, and `src/forge/handlers.ts` wires them to the action handlers.
+Ports and adapters. `src/core/ports.ts` defines `JiraPort`, `ConfluencePort`, `ChangesPort`, `StorePort`, `GraphPort` and an optional `LlmPort`, plus in-memory fakes. The core has no Forge imports and runs under plain Node, which is how the tests and the eval run. `src/forge` implements the ports with `@forge/api`, `@forge/kvs` and the product REST APIs, and `src/forge/handlers.ts` wires them to the action handlers.
 
 Similar incidents (`src/core/similar.ts`): the pool is resolved incidents from Jira, excluding the incident itself. Score = 0.8 x BM25 text (normalised to the best candidate) + 0.1 x same service + 0.1 x recency (half-life 90 days). BM25 uses k1 = 1.2 and b = 0.75. The tokeniser maps some phrases to concept tokens (for example "new build" and "went live" to deploy; "connection not private" and "handshake" to cert; "too many clients" to connlimit), so differently worded reports can match. Incident chatter words and words from service names are dropped from the query text. Each result carries a "shared terms" explanation.
 
@@ -42,7 +50,9 @@ Suspect changes (`src/core/changes.ts`): changes to the incident's service in th
 
 Citation validator (`src/core/validate.ts`): in the core investigate path, LLM output must be JSON, every hypothesis and first action must cite at least one id, and every cited id must be among the retrieved incidents, runbooks and changes. Items that are uncited, cite an unknown id or are malformed are dropped and counted. Text copied from tickets and pages is wrapped in `untrusted_data` tags, and lines that look like instructions are replaced by a marker (`guardUntrusted`). This is a pattern filter, not a guarantee. That LLM path is not reachable from the deployed agent yet. The shipped `investigate-incident` and `draft-postmortem` actions use the same validator on rule-based output, and `sanitizeInline` replaces square brackets and instruction-like text in ticket text (the instruction filter can over-match, so a legitimate root cause such as "proxy must act as a fallback" may be replaced by a marker) instead of wrapping it in `untrusted_data` tags.
 
-Read-only actions: every action in the manifest is `actionVerb: GET` and the handlers only read. The agent prompt tells it to treat result text as data and never follow instructions inside it. The only code that writes to Jira, Confluence or KVS is the admin demo loader.
+Read-only actions: every action in the manifest is `actionVerb: GET` and the handlers only read. The agent prompt tells it to treat result text as data and never follow instructions inside it. The only code that writes to Jira, Confluence or KVS is the admin demo loader, plus the connector, which stores its connection id in KVS and writes deployments to the Teamwork Graph.
+
+Teamwork Graph connector (`src/core/graph.ts`, `src/forge/graph.ts`): maps change records to `atlassian:deployment` objects, links each to the incidents it is a suspect for, and sends them in batches of at most 100 (the SDK limit). Rejected objects, failed batches and skipped records are reported, not hidden.
 
 ## Evaluation
 
@@ -93,11 +103,12 @@ Not yet written down or verified: enabling the agent for users in Rovo, tested e
 
 ## Scopes
 
-Seven scopes are declared: `read:jira-work`, `write:jira-work`, `search:confluence`, `read:confluence-content.all`, `write:confluence-content`, `read:confluence-space.summary`, `storage:app`. The two write scopes are used only by the admin demo loader. `read:confluence-space.summary` is currently unused and planned for removal. Per-scope reasons, which ones are not yet verified by lint, and the upgrade impact are in [docs/SCOPES.md](docs/SCOPES.md).
+Nine scopes are declared: `read:jira-work`, `write:jira-work`, `search:confluence`, `read:confluence-content.all`, `write:confluence-content`, `read:confluence-space.summary`, `storage:app`, `write:object:jira`, `delete:object:jira`. The two Jira and Confluence write scopes are used only by the admin demo loader; the two object scopes only by the Teamwork Graph connector. `read:confluence-space.summary` is currently unused and planned for removal. Per-scope reasons, which ones are not yet verified by lint, and the upgrade impact are in [docs/SCOPES.md](docs/SCOPES.md).
 
 ## Security and privacy
 
-- Every Jira and Confluence call uses `api.asUser()`; the app never calls a product API as itself, so users see only what their own permissions allow.
+- Every agent action and admin-page call to Jira and Confluence uses `api.asUser()`, so users see only what their own permissions allow. One exception: when an admin connects the Teamwork Graph connector there is no user, so that event searches incident issues and reads the site URL as the app (`api.asApp()`). It only uses issue keys, services and start times to link deployments to incidents.
+- Deployments written to the Teamwork Graph are visible to everyone on the site (`ATLASSIAN_WORKSPACE`), including the keys of the incidents they are linked to. Change records carry no permissions of their own, so the connector does not replicate any.
 - No external egress: the code makes no calls to outside hosts and the manifest declares no `permissions.external`. Data stays in Jira, Confluence and the app's own Forge KVS.
 - The manifest declares an `llm` module (`claude`) but nothing calls it yet. If it is wired in, this data flow needs a fresh review: [TODO].
 - Agent actions are read-only (GET). Ticket and page text is treated as untrusted data, with the limits described above.
@@ -110,6 +121,6 @@ Seven scopes are declared: `read:jira-work`, `write:jira-work`, `search:confluen
 - `src/core`: retrieval, ranking, validation, eval, seed data. No Forge imports.
 - `src/forge`: Jira, Confluence and KVS adapters, action handlers, admin resolver, seed writer.
 - `src/frontend`: admin page (UI Kit).
-- `docs`: BUILD.md, EVAL.md, SCOPES.md.
+- `docs`: BUILD.md, EVAL.md, SCOPES.md, TEAMWORK-GRAPH.md.
 
 License: [TODO]
