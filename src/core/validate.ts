@@ -100,6 +100,10 @@ export function guardUntrusted(text: string, source: string): GuardedText {
  */
 export function sanitizeInline(text: string | undefined): string {
   const flat = (text ?? '').replace(/\s+/g, ' ').trim();
-  if (INSTRUCTION_PATTERNS.some((p) => p.test(flat))) return '(removed: instruction-like text)';
+  if (isInstructionLike(flat)) return '(removed: instruction-like text)';
   return flat.replace(/\[/g, '(').replace(/\]/g, ')');
+}
+
+export function isInstructionLike(text: string): boolean {
+  return INSTRUCTION_PATTERNS.some((p) => p.test(text));
 }

@@ -108,7 +108,7 @@ interface Group {
   changes: ChangeInput[];
 }
 
-const cap = (text: string) => (text.length > TEXT_CAP ? `${text.slice(0, TEXT_CAP - 1)}…` : text);
+export const cap = (text: string) => (text.length > TEXT_CAP ? `${text.slice(0, TEXT_CAP - 1)}…` : text);
 const clean = (text: string | undefined) => sanitizeInline(text);
 
 function buildGroups(input: InvestigateInput): Group[] {
@@ -139,7 +139,7 @@ function buildGroups(input: InvestigateInput): Group[] {
   return [...groups.values()].filter((g) => g.similar.length > 0 || g.changes.length > 0);
 }
 
-function runbookSteps(body: string): string[] {
+export function runbookSteps(body: string): string[] {
   return body
     .split('\n')
     .map((line) => /^\s*\d+[.)]\s+(.*\S)\s*$/.exec(line)?.[1])
