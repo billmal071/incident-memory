@@ -46,13 +46,13 @@ const App = () => {
 
   const onLoad = async () => {
     const r = await run('load', { projectKey, spaceKey }, (x) =>
-      `Created ${x.issuesCreated.length} issues (${x.issuesExisting} already existed), ${x.pagesCreated} runbook pages (${x.pagesExisting} already existed), ${x.changesSaved} change records. Live incident: ${x.liveIssueKey ?? 'none'}.`,
+      `Created ${x.issuesCreated.length} issues (${x.issuesExisting} already existed), ${x.pagesCreated} runbook pages (${x.pagesExisting} already existed), ${x.changesSaved} change records. Live incident: ${x.liveIssueKey ?? 'none'}.${x.graph ? ` ${x.graph}` : ''}`,
     );
     if (r.ok && r.result.liveIssueKey) setLiveKey(r.result.liveIssueKey);
   };
 
   const onRemove = () =>
-    run('remove', { projectKey, spaceKey }, (x) => `Removed ${x.issuesDeleted} issues, ${x.pagesDeleted} runbook pages and ${x.changesDeleted} change records.`).then(() => setLiveKey(''));
+    run('remove', { projectKey, spaceKey }, (x) => `Removed ${x.issuesDeleted} issues, ${x.pagesDeleted} runbook pages and ${x.changesDeleted} change records.${x.graph ? ` ${x.graph}` : ''}`).then(() => setLiveKey(''));
 
   const onCheck = async () => {
     const r = await run('selfCheck', { issueKey: liveKey }, (x) => `Ran the three read actions on ${x.issueKey}.`);

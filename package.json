@@ -18,6 +18,7 @@
     "@forge/llm": "^1.1.0",
     "@forge/react": "^12.6.0",
     "@forge/resolver": "^2.0.2",
+    "@forge/teamwork-graph": "^5.4.1",
     "react": "^18.3.1"
   },
   "devDependencies": {

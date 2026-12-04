@@ -1,7 +1,9 @@
 import api, { route } from '@forge/api';
 import Resolver from '@forge/resolver';
+import { seedChanges } from '../core/seed/changes';
 import { loadDemo, removeDemo, type SeedTarget } from '../core/seed/loader';
 import { forgePorts } from './actions';
+import { graphAfterLoad, graphAfterRemove } from './graph';
 import { makeHandlers } from './handlers';
 import { readJson } from './http';
 import { ForgeSeedWriter } from './seed-writer';
@@ -37,9 +39,20 @@ resolver.define('defaults', () =>
   }),
 );
 
-resolver.define('load', ({ payload }) => guarded(() => loadDemo(new ForgeSeedWriter(), targetOf(payload as TargetPayload), new Date().toISOString())));
+resolver.define('load', ({ payload }) =>
+  guarded(async () => {
+    const report = await loadDemo(new ForgeSeedWriter(), targetOf(payload as TargetPayload), new Date().toISOString());
+    return { ...report, graph: await graphAfterLoad() };
+  }),
+);
 
-resolver.define('remove', ({ payload }) => guarded(() => removeDemo(new ForgeSeedWriter(), targetOf(payload as TargetPayload), new Date().toISOString())));
+resolver.define('remove', ({ payload }) =>
+  guarded(async () => {
+    const now = new Date().toISOString();
+    const report = await removeDemo(new ForgeSeedWriter(), targetOf(payload as TargetPayload), now);
+    return { ...report, graph: await graphAfterRemove(seedChanges(now).map((c) => c.id)) };
+  }),
+);
 
 resolver.define('selfCheck', ({ payload }) =>
   guarded(async () => {

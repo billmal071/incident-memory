@@ -15,6 +15,23 @@ export async function saveChanges(changes: ChangeRecord[]): Promise<void> {
   for (const change of changes) await kvs.set(changeKey(change), change);
 }
 
+async function changesWithPrefix(prefix: string, pageSize: number): Promise<ChangeRecord[]> {
+  const found: ChangeRecord[] = [];
+  let cursor: string | undefined;
+  do {
+    let builder = kvs.query().where('key', WhereConditions.beginsWith(prefix)).limit(pageSize);
+    if (cursor) builder = builder.cursor(cursor);
+    const page = await builder.getMany<ChangeRecord>();
+    found.push(...page.results.map((r) => r.value));
+    cursor = page.nextCursor;
+  } while (cursor);
+  return found;
+}
+
+export function listAllChanges(pageSize = PAGE_SIZE): Promise<ChangeRecord[]> {
+  return changesWithPrefix('change:', pageSize);
+}
+
 export class KvsChanges implements ChangesPort {
   private readonly pageSize: number;
 
@@ -25,15 +42,7 @@ export class KvsChanges implements ChangesPort {
   async query(query: ChangeQuery): Promise<ChangeRecord[]> {
     const from = Date.parse(query.from);
     const to = Date.parse(query.to);
-    const found: ChangeRecord[] = [];
-    let cursor: string | undefined;
-    do {
-      let builder = kvs.query().where('key', WhereConditions.beginsWith(`change:${query.service}:`)).limit(this.pageSize);
-      if (cursor) builder = builder.cursor(cursor);
-      const page = await builder.getMany<ChangeRecord>();
-      found.push(...page.results.map((r) => r.value));
-      cursor = page.nextCursor;
-    } while (cursor);
+    const found = await changesWithPrefix(`change:${query.service}:`, this.pageSize);
     return found.filter((c) => c.service === query.service && Date.parse(c.at) >= from && Date.parse(c.at) <= to);
   }
 }

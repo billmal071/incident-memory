@@ -62,6 +62,46 @@ export interface StorePort {
   delete(key: string): Promise<void>;
 }
 
+export interface GraphWorkspacePrincipal {
+  type: 'ATLASSIAN_WORKSPACE';
+}
+
+export interface GraphDeploymentObject {
+  schemaVersion: '2.0';
+  id: string;
+  updateSequenceNumber: number;
+  displayName: string;
+  description: string;
+  url: string;
+  createdAt: string;
+  lastUpdatedAt: string;
+  permissions: Array<{ accessControls: Array<{ principals: GraphWorkspacePrincipal[] }> }>;
+  associations?: {
+    updateSequenceNumber: number;
+    lastUpdatedAt: string;
+    set: Array<{ associationType: 'issueIdOrKeys'; values: string[] }>;
+  };
+  'atlassian:deployment': {
+    deploymentSequenceNumber: number;
+    label: string;
+    state: 'SUCCESSFUL';
+    pipeline: { id: string; displayName: string; url: string };
+    environment: { id: 'production'; displayName: 'Production'; type: 'PRODUCTION' };
+  };
+}
+
+export interface GraphRejection {
+  id: string;
+  errors: string[];
+}
+
+export type GraphWriteResult = { ok: true; accepted: number; rejected: GraphRejection[] } | { ok: false; error: string };
+
+export interface GraphPort {
+  setObjects(connectionId: string, objects: GraphDeploymentObject[]): Promise<GraphWriteResult>;
+  deleteObjects(connectionId: string, objectType: string, ids: string[]): Promise<void>;
+}
+
 export interface Ports {
   jira: JiraPort;
   confluence: ConfluencePort;
@@ -148,6 +188,29 @@ export class FakeLlm implements LlmPort {
   async rerank(request: RerankRequest): Promise<RerankItem[]> {
     this.rerankRequests.push(request);
     return this.rerankReply(request);
+  }
+}
+
+type GraphReply = (objects: GraphDeploymentObject[]) => GraphWriteResult | Promise<GraphWriteResult>;
+
+const acceptAll: GraphReply = (objects) => ({ ok: true, accepted: objects.length, rejected: [] });
+
+export class FakeGraph implements GraphPort {
+  readonly calls: Array<{ connectionId: string; objects: GraphDeploymentObject[] }> = [];
+  readonly deletes: Array<{ connectionId: string; objectType: string; ids: string[] }> = [];
+  private readonly reply: GraphReply;
+
+  constructor(reply: GraphReply = acceptAll) {
+    this.reply = reply;
+  }
+
+  async setObjects(connectionId: string, objects: GraphDeploymentObject[]): Promise<GraphWriteResult> {
+    this.calls.push({ connectionId, objects: structuredClone(objects) });
+    return this.reply(objects);
+  }
+
+  async deleteObjects(connectionId: string, objectType: string, ids: string[]): Promise<void> {
+    this.deletes.push({ connectionId, objectType, ids: [...ids] });
   }
 }
 
