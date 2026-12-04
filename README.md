@@ -11,24 +11,25 @@ Demo video: [TODO]. Screenshots: [TODO]. Marketplace or listing URL: [TODO].
 Built and in this branch:
 
 - A Rovo agent, `incident-memory-agent`, with a prompt that tells it to state only what action results contain, cite ids, and say plainly when nothing was found.
-- Seven read-only Rovo actions, all `actionVerb: GET`: `find-similar-incidents`, `find-runbooks`, `find-recent-changes`, `investigate-incident`, `draft-postmortem`, `get-investigation`, `fetch-comments`. The same seven are exposed as a Rovo MCP tool set (`rovo:mcp`).
+- Seven Rovo actions, all `actionVerb: GET`: `find-similar-incidents`, `find-runbooks`, `find-recent-changes`, `investigate-incident`, `draft-postmortem`, `get-investigation`, `fetch-comments`. The same seven are exposed as a Rovo MCP tool set (`rovo:mcp`). None writes to Jira or Confluence. `investigate-incident` has one side effect: it saves its result to the app's own KVS (see below).
 - A retrieval core in TypeScript (`src/core`): BM25, phrase concepts, similar-incident ranker, runbook ranker, suspect-change window, citation validator, injection guard, and an LLM rerank step with BM25 fallback.
 - Forge adapters (`src/forge`) for Jira, Confluence and Forge key-value storage (KVS).
 - An admin page that loads and removes demo data.
 - A retrieval eval harness (`npm run eval`) with baselines.
 
-Also built, read-only, rule-based and with no LLM call (unit tested; not yet verified on a live Rovo install):
+Also built (unit tested against fakes; not yet verified on a live Rovo install):
 
-- `draft-postmortem` (`draftPostmortem`): returns a cited postmortem draft and writes nothing. Ticket text is sanitised so it cannot imitate a citation, a link or an instruction.
-- `investigate-incident` (`investigate`): returns up to three ranked hypotheses, each with a plain-language confidence reason, cited evidence and runbook next steps, or an explicit "insufficient evidence" result. Each piece of evidence supports only one hypothesis. It does not store an investigation, so `get-investigation` still has no writer.
+- `draft-postmortem` (`draftPostmortem`): rule-based, no LLM call. Returns a cited postmortem draft and writes nothing. Ticket text is sanitised so it cannot imitate a citation, a link or an instruction.
+- `investigate-incident` (`investigate`): returns up to three ranked hypotheses, each with a confidence label and reason, cited evidence and runbook next steps, or an explicit "insufficient evidence" result. It first asks the Forge LLM (`@forge/llm`, model `claude-haiku-5-5`) to write the hypotheses; the reply must pass the citation validator. On any LLM error, a 15 s timeout, invalid JSON or no surviving hypothesis it returns the rule-based hypotheses instead, with `mode: "rule-based"` and a `fallbackReason`. It then saves the result to KVS under `investigation:<issueKey>` and says whether it did (`stored`). A failed save does not fail the action.
+- `get-investigation` (`getInvestigation`): returns what `investigate-incident` saved for the issue.
 
-Planned, not shipped: LLM-written postmortem or hypothesis text, a Jira issue panel, a Teamwork Graph connector.
+Planned, not shipped: LLM-written postmortem text, a Jira issue panel, a Teamwork Graph connector.
 
 Exact state of related code:
 
-- `src/core/investigate.ts` (retrieve, LLM hypotheses, validate, fall back to retrieval only) and `src/core/rerank.ts` exist and are unit tested against fakes. Nothing in `src/forge` constructs an LLM adapter or calls them, so the deployed agent does not use an LLM rerank or generate hypotheses today. The manifest declares an `llm` module (`claude`), but no code uses it yet.
-- `get-investigation` only reads the KVS key `investigation:<issueKey>`. Nothing in this branch writes that key, so on a real install it reports that no investigation is stored.
-- The agent's chat answer is written by the Rovo agent model from the action results. Incident Memory does not validate that final text. The citation validator is applied to the rule-based output of `investigate-incident` and `draft-postmortem`; the LLM path in `src/core/investigate.ts` (below) is not wired in yet. Older actions (`find-similar-incidents`, `fetch-comments`) return ticket text without the sanitiser.
+- The LLM adapter (`src/forge/llm.ts`, `ForgeLlm`) and the LLM hypothesis path (`src/core/hypotheses/llm.ts`) are unit tested against a fake `chat()` only. UNVERIFIED: no call has been made to the real Forge LLM API, so no LLM-written hypothesis has been observed, and latency, cost and output quality are unknown. The `finish_reason` values for a truncated reply are a guess (`max_tokens`, `length`); the SDK does not document them.
+- `src/core/investigate.ts` and `src/core/rerank.ts` (LLM rerank of similar incidents) are still not called by any action; only the eval and unit tests use them.
+- The agent's chat answer is written by the Rovo agent model from the action results. Incident Memory does not validate that final text. The citation validator is applied to the LLM and rule-based output of `investigate-incident` and the rule-based output of `draft-postmortem`. Older actions (`find-similar-incidents`, `fetch-comments`) return ticket text without the sanitiser.
 
 ## How it works
 
@@ -40,9 +41,9 @@ Runbooks (`src/core/runbooks.ts`): Confluence pages labelled `runbook`, scored 0
 
 Suspect changes (`src/core/changes.ts`): changes to the incident's service in the 4 hours (240 minutes) before the incident started, closest first.
 
-Citation validator (`src/core/validate.ts`): in the core investigate path, LLM output must be JSON, every hypothesis and first action must cite at least one id, and every cited id must be among the retrieved incidents, runbooks and changes. Items that are uncited, cite an unknown id or are malformed are dropped and counted. Text copied from tickets and pages is wrapped in `untrusted_data` tags, and lines that look like instructions are replaced by a marker (`guardUntrusted`). This is a pattern filter, not a guarantee. That LLM path is not reachable from the deployed agent yet. The shipped `investigate-incident` and `draft-postmortem` actions use the same validator on rule-based output, and `sanitizeInline` replaces square brackets and instruction-like text in ticket text (the instruction filter can over-match, so a legitimate root cause such as "proxy must act as a fallback" may be replaced by a marker) instead of wrapping it in `untrusted_data` tags.
+Citation validator (`src/core/validate.ts`): in the core investigate path, LLM output must be JSON, every hypothesis and first action must cite at least one id, and every cited id must be among the retrieved incidents, runbooks and changes. Items that are uncited, cite an unknown id or are malformed are dropped and counted. Text copied from tickets and pages is wrapped in `untrusted_data` tags, and lines that look like instructions are replaced by a marker (`guardUntrusted`). This is a pattern filter, not a guarantee. `investigate-incident` applies this to the Forge LLM's reply: the prompt carries ticket, comment, runbook and change text only inside `untrusted_data` blocks after `guardUntrusted`, the evidence and next steps shown for an LLM hypothesis are rebuilt from the cited inputs rather than taken from the model, and the model's own text goes through `sanitizeInline` (an instruction-like hypothesis is dropped and counted). The rule-based output of `investigate-incident` and `draft-postmortem` uses the same validator, and `sanitizeInline` replaces square brackets and instruction-like text in ticket text (the instruction filter can over-match, so a legitimate root cause such as "proxy must act as a fallback" may be replaced by a marker) instead of wrapping it in `untrusted_data` tags.
 
-Read-only actions: every action in the manifest is `actionVerb: GET` and the handlers only read. The agent prompt tells it to treat result text as data and never follow instructions inside it. The only code that writes to Jira, Confluence or KVS is the admin demo loader.
+Actions and writes: every action in the manifest is `actionVerb: GET`. No action writes to Jira or Confluence. One action has a side effect: `investigate-incident` saves its result in the app's own KVS under `investigation:<issueKey>`, overwriting the previous one (not for a described incident with no issue). The stored copy is shared by everyone who can see the issue, so `get-investigation` returns it only if the reader can also see every incident, runbook and comment it was built from (ids kept in `sources`); otherwise it says to run `investigate-incident`. The agent prompt tells it to treat result text as data and never follow instructions inside it. Apart from that one KVS write, only the admin demo loader writes to Jira, Confluence or KVS.
 
 ## Evaluation
 
@@ -98,17 +99,17 @@ Seven scopes are declared: `read:jira-work`, `write:jira-work`, `search:confluen
 ## Security and privacy
 
 - Every Jira and Confluence call uses `api.asUser()`; the app never calls a product API as itself, so users see only what their own permissions allow.
-- No external egress: the code makes no calls to outside hosts and the manifest declares no `permissions.external`. Data stays in Jira, Confluence and the app's own Forge KVS.
-- The manifest declares an `llm` module (`claude`) but nothing calls it yet. If it is wired in, this data flow needs a fresh review: [TODO].
-- Agent actions are read-only (GET). Ticket and page text is treated as untrusted data, with the limits described above.
-- KVS holds demo change records and, once something writes them, investigations. Retention and deletion on uninstall: [TODO].
+- No external egress: the code makes no calls to outside hosts and the manifest declares no `permissions.external`.
+- `investigate-incident` sends the incident's summary, description and comments, the matched past incidents (summary, root cause, resolution), runbook titles and bodies (first 2,000 characters) and suspect change titles to the Forge LLM API (`@forge/llm`, Atlassian-hosted Claude, declared by the `llm` module). Per the Forge docs the app developer is billed for usage. Atlassian's data-handling terms for Forge LLMs have not been reviewed for this app: [TODO].
+- No action writes to Jira or Confluence. Ticket and page text is treated as untrusted data, with the limits described above.
+- KVS holds demo change records and investigations saved by `investigate-incident` (the hypotheses, cited evidence text and source ids). Retention and deletion on uninstall: [TODO].
 - Privacy policy and Marketplace security self-assessment: [TODO].
 
 ## Repository layout
 
 - `manifest.yml`: modules, scopes, runtime (nodejs24.x).
 - `src/core`: retrieval, ranking, validation, eval, seed data. No Forge imports.
-- `src/forge`: Jira, Confluence and KVS adapters, action handlers, admin resolver, seed writer.
+- `src/forge`: Jira, Confluence, KVS and Forge LLM adapters, action handlers, admin resolver, seed writer.
 - `src/frontend`: admin page (UI Kit).
 - `docs`: BUILD.md, EVAL.md, SCOPES.md.
 

@@ -79,9 +79,9 @@ modules:
       name: Investigate
       function: investigate
       description: >
-        Returns up to 3 ranked, cited hypotheses for the likely cause of an incident, each with a
-        confidence label, evidence and next steps from matched runbooks, or an explicit
-        insufficient-evidence result. Rule based, read only, writes nothing.
+        Returns up to 3 cited hypotheses for an incident's likely cause, with confidence,
+        evidence and runbook next steps. LLM-written, rule based if the LLM fails. Changes no
+        Jira or Confluence data. Side effect: saves the result in app storage.
       inputs:
         issueKey:
           title: Issue key
@@ -103,8 +103,9 @@ modules:
       name: Get investigation
       function: getInvestigation
       description: >
-        Returns the stored Incident Memory investigation (similar incidents, runbooks, suspect
-        changes, cited hypotheses) for an incident issue, if one exists. Read only.
+        Returns the investigation last saved by investigate-incident for an incident issue (cited
+        hypotheses, evidence and next steps), if one exists and the user can see everything it was
+        built from. Read only.
       inputs:
         issueKey:
           title: Issue key

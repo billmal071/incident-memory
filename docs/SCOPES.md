@@ -10,7 +10,7 @@ The app declares seven scopes in `manifest.yml`. All Jira and Confluence calls r
 | `read:confluence-content.all` | The find-runbooks action reads runbook page bodies (`expand=body.storage`) and single pages (`GET /wiki/rest/api/content/{id}`) so runbooks match on their steps, not only their titles. | `src/forge/confluence.ts` |
 | `write:confluence-content` | The admin seed loader creates demo runbook pages (`POST /wiki/rest/api/content`) and deletes them on removal. | `src/forge/seed-writer.ts` `createPage`, `deletePage` |
 | `read:confluence-space.summary` | Currently unused: no code calls a Confluence space endpoint. The seed loader only passes the space key in CQL and page creation. Planned for removal before the production deploy. | None |
-| `storage:app` | Stores change records in the app's own Forge key-value storage (KVS). The find-recent-changes action reads them, get-investigation reads stored investigations, and the seed loader writes and deletes demo change records. Nothing leaves the app. | `src/forge/storage.ts`: find-recent-changes, get-investigation; `src/forge/seed-writer.ts` `saveChanges`, `deleteChangesById` |
+| `storage:app` | Stores change records in the app's own Forge key-value storage (KVS). The find-recent-changes action reads them, investigate-incident saves its result under `investigation:<issueKey>` and get-investigation reads it back, and the seed loader writes and deletes demo change records. Nothing leaves the app. | `src/forge/storage.ts`: find-recent-changes, investigate-incident, get-investigation; `src/forge/seed-writer.ts` `saveChanges`, `deleteChangesById` |
 
 ## Verification (forge lint, Forge CLI 15.1.0)
 
