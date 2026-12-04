@@ -1,7 +1,15 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { adfDoc, FakeKvs, fakeProduct, type Responder } from './fakes';
 
-const mocks = vi.hoisted(() => ({ jira: null as unknown, confluence: null as unknown, kvs: null as unknown, asUserCalls: 0, asAppCalls: 0 }));
+const mocks = vi.hoisted(() => ({
+  jira: null as unknown,
+  confluence: null as unknown,
+  kvs: null as unknown,
+  asUserCalls: 0,
+  asAppCalls: 0,
+  llmReply: null as unknown,
+  llmPrompts: [] as { model: string }[],
+}));
 
 vi.mock('@forge/api', async (importOriginal) => {
   const actual = await importOriginal<typeof import('@forge/api')>();
@@ -25,6 +33,14 @@ vi.mock('@forge/kvs', async (importOriginal) => {
   return { ...actual, kvs: proxy, default: proxy };
 });
 
+vi.mock('@forge/llm', () => ({
+  chat: async (prompt: { model: string }) => {
+    mocks.llmPrompts.push(prompt);
+    if (mocks.llmReply instanceof Error) throw mocks.llmReply;
+    return { choices: [{ finish_reason: 'end_turn', message: { role: 'assistant', content: JSON.stringify(mocks.llmReply) } }] };
+  },
+}));
+
 const actions = await import('./actions');
 
 const issue = (key: string, summary: string, resolved: string | null) => ({
@@ -41,6 +57,8 @@ const issue = (key: string, summary: string, resolved: string | null) => ({
 
 const jiraResponder: Responder = (r) => {
   if (r.path.startsWith('/rest/api/3/issue/OPS-9')) return { status: 200, body: issue('OPS-9', 'Checkout 5xx after release', null) };
+  if (r.path.startsWith('/rest/api/3/issue/INC-1?')) return { status: 200, body: issue('INC-1', 'Checkout 5xx after bad release', '2026-05-01T10:00:00.000+0000') };
+  if (r.path.startsWith('/rest/api/3/issue/INC-2?')) return { status: 200, body: issue('INC-2', 'Search cache flush', '2026-05-02T10:00:00.000+0000') };
   if (r.path === '/rest/api/3/search/jql') {
     return { status: 200, body: { issues: [issue('INC-1', 'Checkout 5xx after bad release', '2026-05-01T10:00:00.000+0000'), issue('INC-2', 'Search cache flush', '2026-05-02T10:00:00.000+0000')], isLast: true } };
   }
@@ -53,6 +71,8 @@ beforeEach(() => {
   mocks.kvs = new FakeKvs();
   mocks.asUserCalls = 0;
   mocks.asAppCalls = 0;
+  mocks.llmReply = new Error('no LLM reply set');
+  mocks.llmPrompts = [];
 });
 
 const fromIssue = { context: { cloudId: 'c', jira: { issueKey: 'OPS-9' } } };
@@ -119,6 +139,20 @@ describe('Forge action exports', () => {
       expect(product.requests.every((r) => r.method === 'GET' || r.path === '/rest/api/3/search/jql')).toBe(true);
     }
     expect(mocks.asAppCalls).toBe(0);
+  });
+
+  it('investigate asks the Forge LLM for hypotheses and stores the result in Forge storage', async () => {
+    mocks.llmReply = { hypotheses: [{ text: 'The bad release came back', confidence: 0.6, citations: ['INC-1'] }] };
+    const result = await actions.investigate(fromIssue);
+    expect(result).toMatchObject({ ok: true, stored: true, mode: 'llm', model: 'claude-haiku-5-5', hypotheses: [{ title: 'The bad release came back' }] });
+    expect(mocks.llmPrompts).toMatchObject([{ model: 'claude-haiku-5-5' }]);
+    expect((mocks.kvs as FakeKvs).values.get('investigation:OPS-9')).toMatchObject({ mode: 'llm', issueKey: 'OPS-9' });
+    expect(await actions.getInvestigation(fromIssue)).toMatchObject({ ok: true, found: true, investigation: { mode: 'llm' } });
+  });
+
+  it('investigate falls back to rule-based hypotheses when the Forge LLM call fails', async () => {
+    mocks.llmReply = new Error('LLM quota exceeded');
+    expect(await actions.investigate(fromIssue)).toMatchObject({ ok: true, mode: 'rule-based', fallbackReason: 'llm call failed: LLM quota exceeded' });
   });
 
   it('draft-postmortem asks for an issue and reports an unreadable one', async () => {

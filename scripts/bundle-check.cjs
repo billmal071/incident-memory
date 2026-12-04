@@ -22,6 +22,8 @@ webpack(config, (error, stats) => {
   for (const w of info.warnings) console.warn(`WARNING: ${w.message}`);
   for (const e of info.errors) console.error(`ERROR: ${e.message}`);
   if (stats.hasErrors()) process.exit(1);
+  // @forge/llm reads global.__forge_runtime__ when it is imported; the Forge runtime sets it, plain node does not.
+  global.__forge_runtime__ = { tracing: {} };
   const exported = Object.keys(require(path.join(outputDir, 'index.cjs'))).sort();
   console.log(`bundle ok: ${path.join(outputDir, 'index.cjs')}`);
   console.log(`exports: ${exported.join(', ')}`);

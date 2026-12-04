@@ -1,5 +1,5 @@
 import { changeWindow, DEFAULT_CHANGE_WINDOW_MINUTES, findSuspectChanges } from '../core/changes';
-import { investigate as investigateEvidence } from '../core/hypotheses/index';
+import { investigate as investigateEvidence, writeHypotheses, type InvestigateInput } from '../core/hypotheses/index';
 import type { Ports } from '../core/ports';
 import { draftPostmortem as buildPostmortem } from '../core/postmortem';
 import { findRunbooks } from '../core/runbooks';
@@ -89,8 +89,6 @@ export function makeHandlers(portsFor: () => Ports, clock: () => number = Date.n
         };
       }),
 
-    // Read only: gathers evidence with the same retrieval as the other actions and runs the pure,
-    // rule-based investigate(). It never writes to storage and never calls an LLM.
     investigate: (payload: ActionPayload) =>
       run('investigate', async () => {
         const ports = portsFor();
@@ -110,7 +108,7 @@ export function makeHandlers(portsFor: () => Ports, clock: () => number = Date.n
           linkedFrom: records.map((r) => ({ key: r.issueKey, runbookIds: r.runbookIds })),
         });
         const changes = findSuspectChanges(incident, recent, { windowMinutes: DEFAULT_CHANGE_WINDOW_MINUTES, limit: 3 });
-        const result = investigateEvidence({
+        const input: InvestigateInput = {
           incident: { key: incident.issueKey, summary: incident.summary, description: incident.description, comments: comments.map((c) => c.body) },
           similar: records.map((r) => ({
             key: r.issueKey,
@@ -123,8 +121,20 @@ export function makeHandlers(portsFor: () => Ports, clock: () => number = Date.n
             const type = recent.find((r) => r.id === c.id)?.type;
             return { id: c.id, title: c.title, minutesBefore: c.minutesBefore, ...(type ? { type } : {}) };
           }),
-        });
-        return { ok: true as const, issueKey: incident.issueKey, ...result };
+        };
+        const investigation = {
+          issueKey: incident.issueKey,
+          createdAt: now(),
+          ...(await reason(ports, input)),
+          sources: { incidents: records.map((r) => r.issueKey), runbooks: runbooks.map((r) => r.pageId), comments: comments.map((c) => c.id) },
+        };
+        if (!key) return { ok: true as const, stored: false, ...investigation };
+        try {
+          await ports.store.set(investigationKey(key), investigation);
+          return { ok: true as const, stored: true, ...investigation };
+        } catch (error) {
+          return { ok: true as const, stored: false, storeError: (error as Error).message, ...investigation };
+        }
       }),
 
     getInvestigation: (payload: ActionPayload) =>
@@ -133,10 +143,16 @@ export function makeHandlers(portsFor: () => Ports, clock: () => number = Date.n
         const key = issueKeyOf(payload);
         if (!key) return fail('Open an incident issue or give an issue key.');
         if (!(await ports.jira.getIncident(key))) return fail(notVisible(key));
-        const investigation = await ports.store.get<unknown>(`investigation:${key}`);
-        return investigation === undefined
-          ? { ok: true as const, found: false, message: `No investigation is stored for ${key} yet.` }
-          : { ok: true as const, found: true, investigation };
+        const investigation = await ports.store.get<{ sources?: Partial<Sources> }>(investigationKey(key));
+        if (investigation === undefined) return { ok: true as const, found: false, message: `No investigation is stored for ${key} yet.` };
+        if (!(await canSeeSources(ports, key, investigation.sources ?? {}))) {
+          return {
+            ok: true as const,
+            found: false,
+            message: `The stored investigation for ${key} was built from items you cannot see. Run investigate to get one built from what you can see.`,
+          };
+        }
+        return { ok: true as const, found: true, investigation };
       }),
 
     // Read only: gathers evidence like the other actions and RETURNS the draft. Nothing is written
@@ -179,6 +195,33 @@ export function makeHandlers(portsFor: () => Ports, clock: () => number = Date.n
         return { ok: true as const, issueKey: key, comments, ...emptyMessage(comments, `${key} has no comments.`) };
       }),
   };
+}
+
+interface Sources {
+  incidents: string[];
+  runbooks: string[];
+  comments: string[];
+}
+
+const investigationKey = (issueKey: string) => `investigation:${issueKey}`;
+
+async function reason(ports: Ports, input: InvestigateInput) {
+  const ruleBased = investigateEvidence(input);
+  if (!ports.llm) return { ...ruleBased, mode: 'rule-based' as const };
+  const written = await writeHypotheses(ports.llm, input);
+  if (!written.ok) return { ...ruleBased, mode: 'rule-based' as const, fallbackReason: written.reason };
+  const { ok, ...llm } = written;
+  return { status: 'ok' as const, mode: 'llm' as const, ...llm };
+}
+
+async function canSeeSources(ports: Ports, issueKey: string, sources: Partial<Sources>): Promise<boolean> {
+  const [incidents, runbooks, comments] = await Promise.all([
+    Promise.all((sources.incidents ?? []).map((k) => ports.jira.getIncident(k))),
+    Promise.all((sources.runbooks ?? []).map((id) => ports.confluence.getRunbook(id))),
+    sources.comments?.length ? ports.jira.getComments(issueKey) : Promise.resolve([]),
+  ]);
+  const visibleComments = new Set(comments.map((c) => c.id));
+  return incidents.every((i) => i !== null) && runbooks.every((r) => r !== null) && (sources.comments ?? []).every((id) => visibleComments.has(id));
 }
 
 async function run<T>(action: string, body: () => Promise<Result<T>>): Promise<Result<T>> {
