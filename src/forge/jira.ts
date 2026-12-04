@@ -42,7 +42,19 @@ export function assertIssueKey(key: string): string {
   return key;
 }
 
+export type Principal = 'user' | 'app';
+
+export function jiraAs(principal: Principal) {
+  return principal === 'app' ? api.asApp() : api.asUser();
+}
+
 export class ForgeJira implements JiraPort {
+  private readonly principal: Principal;
+
+  constructor(principal: Principal = 'user') {
+    this.principal = principal;
+  }
+
   async searchIncidents(query: IncidentSearch): Promise<IncidentRecord[]> {
     const max = query.maxResults ?? DEFAULT_MAX;
     const jql = `(${INCIDENT_JQL})${query.resolvedOnly ? ' AND statusCategory = Done' : ''} ORDER BY created DESC`;
@@ -50,7 +62,7 @@ export class ForgeJira implements JiraPort {
     let nextPageToken: string | undefined;
     do {
       const body = { jql, maxResults: Math.min(PAGE_SIZE, max - records.length), fields: FIELDS, ...(nextPageToken ? { nextPageToken } : {}) };
-      const response = await api.asUser().requestJira(route`/rest/api/3/search/jql`, {
+      const response = await jiraAs(this.principal).requestJira(route`/rest/api/3/search/jql`, {
         method: 'POST',
         headers: { Accept: 'application/json', 'Content-Type': 'application/json' },
         body: JSON.stringify(body),
@@ -63,16 +75,14 @@ export class ForgeJira implements JiraPort {
   }
 
   async getIncident(issueKey: string): Promise<IncidentRecord | null> {
-    const response = await api
-      .asUser()
+    const response = await jiraAs(this.principal)
       .requestJira(route`/rest/api/3/issue/${assertIssueKey(issueKey)}?fields=${FIELDS.join(',')}`, { headers: { Accept: 'application/json' } });
     if (response.status === 404) return null;
     return toIncident(await readJson<JiraIssue>(response, 'Jira issue'));
   }
 
   async getComments(issueKey: string): Promise<IssueComment[]> {
-    const response = await api
-      .asUser()
+    const response = await jiraAs(this.principal)
       .requestJira(route`/rest/api/3/issue/${assertIssueKey(issueKey)}/comment?orderBy=created&maxResults=100`, { headers: { Accept: 'application/json' } });
     const page = await readJson<{ comments?: JiraComment[] }>(response, 'Jira comments');
     return (page.comments ?? []).map(toComment);

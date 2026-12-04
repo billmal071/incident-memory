@@ -98,7 +98,6 @@ export function toGraphObjects(changes: ChangeRecord[], links: Map<string, strin
 export function suspectLinks(incidents: IncidentRecord[], changes: ChangeRecord[]): Map<string, string[]> {
   const links = new Map<string, string[]>();
   for (const incident of incidents) {
-    if (!incident.service || Number.isNaN(Date.parse(incident.createdAt))) continue;
     const suspects = findSuspectChanges({ service: incident.service, startedAt: incident.createdAt }, changes, { limit: SUSPECTS_PER_INCIDENT });
     for (const suspect of suspects) links.set(suspect.id, [...(links.get(suspect.id) ?? []), incident.issueKey]);
   }

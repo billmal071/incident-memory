@@ -193,7 +193,24 @@ modules:
       resolver:
         function: admin-resolver
       render: native
+  graph:connector:
+    - key: incident-memory-changes
+      name: Incident Memory changes
+      icons:
+        light: data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAyNCAyNCI+PHJlY3Qgd2lkdGg9IjI0IiBoZWlnaHQ9IjI0IiByeD0iNSIgZmlsbD0iIzE4NjhEQiIvPjxwYXRoIGQ9Ik02IDE3VjdoMnYxMHptNCAwVjdoMmwyIDQgMi00aDJ2MTBoLTJ2LTZsLTIgNC0yLTR2NnoiIGZpbGw9IiNGRkYiLz48L3N2Zz4=
+        dark: data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAyNCAyNCI+PHJlY3Qgd2lkdGg9IjI0IiBoZWlnaHQ9IjI0IiByeD0iNSIgZmlsbD0iIzY2OURGMSIvPjxwYXRoIGQ9Ik02IDE3VjdoMnYxMHptNCAwVjdoMmwyIDQgMi00aDJ2MTBoLTJ2LTZsLTIgNC0yLTR2NnoiIGZpbGw9IiMxRjFGMjEiLz48L3N2Zz4=
+      objectTypes:
+        - atlassian:deployment
+      capabilities:
+        replicatesPermissions: false
+        syncFidelity: upsert
+        supportsIncrementalSync: false
+      datasource:
+        onConnectionChange:
+          function: graphConnectionChange
   function:
+    - key: graphConnectionChange
+      handler: index.onConnectionChange
     - key: admin-resolver
       handler: index.adminHandler
     - key: findSimilarIncidents
@@ -228,3 +245,5 @@ permissions:
     - write:confluence-content
     - read:confluence-space.summary
     - storage:app
+    - write:object:jira
+    - delete:object:jira

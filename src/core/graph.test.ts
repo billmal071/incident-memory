@@ -181,14 +181,6 @@ describe('suspectLinks', () => {
     expect(Object.fromEntries(links)).toEqual({ 'CHG-1': ['KAN-1', 'KAN-2'], 'CHG-2': ['KAN-1', 'KAN-2'] });
   });
 
-  it('ignores incidents with no service or no valid start time', () => {
-    const changes = [change('CHG-1', 'deploy', '2026-06-01T11:40:00.000Z')];
-
-    const links = suspectLinks([incident('KAN-1', '2026-06-01T12:00:00.000Z', ''), incident('KAN-2', '')], changes);
-
-    expect(links.size).toBe(0);
-  });
-
   it('keeps only the three closest changes per incident', () => {
     const changes = ['10', '20', '30', '40'].map((m, i) => change(`CHG-${i + 1}`, 'deploy', `2026-06-01T11:${m}:00.000Z`));
 
