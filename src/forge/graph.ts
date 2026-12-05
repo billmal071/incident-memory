@@ -105,7 +105,10 @@ export function summarise(report: GraphSyncReport): string {
 
 async function syncChanges(connectionId: string, principal: Principal): Promise<GraphSyncReport> {
   const changes = await listAllChanges();
-  const incidents = await new ForgeJira(principal).searchIncidents({});
+  // The app principal can see issues the admin cannot (issue security levels, private projects), and graph objects
+  // are visible to the whole workspace. So an app-run sync sends deployments with no incident links. A user-run
+  // sync reads only what that user may see.
+  const incidents = principal === 'app' ? [] : await new ForgeJira(principal).searchIncidents({});
   const siteUrl = await baseUrl(principal);
   return syncChangesToGraph(new ForgeGraph(), { connectionId, changes, incidents, siteUrl, now: new Date().toISOString() });
 }

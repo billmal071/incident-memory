@@ -150,7 +150,7 @@ describe('ForgeGraph', () => {
 });
 
 describe('onConnectionChange', () => {
-  it('stores the connection and ingests every stored change, reading Jira as the app because no user is present', async () => {
+  it('stores the connection and ingests every stored change without searching Jira or linking incidents, because the app can see restricted issues and the objects are workspace-visible', async () => {
     const response = await onConnectionChange({ action: 'CREATED', connectionId: 'conn-1', name: 'Incident Memory changes' });
 
     expect(kvs.values.get(CONNECTION_KEY)).toEqual({ connectionId: 'conn-1', name: 'Incident Memory changes' });
@@ -158,8 +158,8 @@ describe('onConnectionChange', () => {
     const sent = (state.sdk.setObjects[0] as { connectionId: string; objects: GraphDeploymentObject[] });
     expect(sent.connectionId).toBe('conn-1');
     expect(sent.objects.map((o) => o.id)).toEqual(['CHG-301']);
-    expect(sent.objects[0]!.associations!.set[0]!.values).toEqual(['KAN-9']);
-    expect((state.app as ReturnType<typeof fakeProduct>).requests.map((r) => r.path)).toEqual(['/rest/api/3/search/jql', '/rest/api/3/serverInfo']);
+    expect(sent.objects[0]!.associations).toBeUndefined();
+    expect((state.app as ReturnType<typeof fakeProduct>).requests.map((r) => r.path)).toEqual(['/rest/api/3/serverInfo']);
     expect((state.user as ReturnType<typeof fakeProduct>).requests).toEqual([]);
     expect(response).toEqual({ success: true, message: 'Sent 1 deployments to the Teamwork Graph: 1 accepted, 0 rejected, 1 skipped, 0 failed batches.' });
   });
@@ -188,7 +188,7 @@ describe('onConnectionChange', () => {
     const response = await onConnectionChange({ action: 'UPDATED', connectionId: 'conn-1', name: 'x' });
 
     expect(kvs.values.get(CONNECTION_KEY)).toEqual({ connectionId: 'conn-1', name: 'x' });
-    expect(response).toEqual({ success: true, message: 'Connection saved, but ingestion failed: Jira search failed: 500 Jira down' });
+    expect(response).toEqual({ success: true, message: 'Connection saved, but ingestion failed: Jira server info failed: 500 Jira down' });
   });
 
   it('rejects a request without a connection id', async () => {

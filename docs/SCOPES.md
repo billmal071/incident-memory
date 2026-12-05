@@ -1,6 +1,6 @@
 # Scopes
 
-The app declares nine scopes in `manifest.yml`. Agent actions and the admin page call Jira and Confluence as the signed-in user (`api.asUser()`), so the user's product permissions apply. The one call as the app (`api.asApp()`) is the Teamwork Graph connector's connection event, which has no user: it runs the incident JQL search and reads `/rest/api/3/serverInfo` under `read:jira-work`. Two scopes write to the products (`write:jira-work`, `write:confluence-content`), and only the admin seed loader uses them. Two scopes write to the Teamwork Graph (`write:object:jira`, `delete:object:jira`), and only the connector uses them. `storage:app` is app-private. `read:confluence-space.summary` is currently unused.
+The app declares nine scopes in `manifest.yml`. Agent actions and the admin page call Jira and Confluence as the signed-in user (`api.asUser()`), so the user's product permissions apply. The one call as the app (`api.asApp()`) is the Teamwork Graph connector's connection event, which has no user: it reads only `/rest/api/3/serverInfo` under `read:jira-work` and runs no issue search. Two scopes write to the products (`write:jira-work`, `write:confluence-content`), and only the admin seed loader uses them. Two scopes write to the Teamwork Graph (`write:object:jira`, `delete:object:jira`), and only the connector uses them. `storage:app` is app-private. `read:confluence-space.summary` is currently unused.
 
 | Scope | Why the app needs it | Used by |
 |---|---|---|
