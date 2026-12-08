@@ -124,4 +124,4 @@ Nine scopes are declared: `read:jira-work`, `write:jira-work`, `search:confluenc
 - `src/frontend`: admin page (UI Kit).
 - `docs`: BUILD.md, EVAL.md, SCOPES.md, TEAMWORK-GRAPH.md.
 
-License: [TODO]
+License: MIT, see [LICENSE](LICENSE).
