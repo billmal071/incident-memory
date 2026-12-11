@@ -83,7 +83,7 @@ Open the Incident Memory page in Jira admin (module `jira:adminPage`). Enter a J
 - Remove deletes only issues carrying one of the loader's own `seed-` labels (the `im-demo` label alone is not enough), the seeded runbook pages found by title, and the seeded change records. Other issues in the project are not touched. Deleted issues are removed permanently.
 - A self-check on the page runs the similar, runbook and change lookups against the live incident.
 
-Load and remove run as the signed-in user, who needs permission to create and delete issues and pages in the target project and space.
+Every admin-page action first checks that the signed-in user holds the Jira administrator permission (`ADMINISTER`, via `/rest/api/3/mypermissions` as the user) and refuses otherwise. Load and remove run as the signed-in user, who also needs permission to create and delete issues and pages in the target project and space.
 
 ## Setup and deploy
 

@@ -17,8 +17,19 @@ function targetOf(payload: TargetPayload): SeedTarget {
   return { projectKey: String(payload.projectKey ?? '').trim(), spaceKey: String(payload.spaceKey ?? '').trim() };
 }
 
+const NOT_ADMIN = 'Only Jira administrators can use Incident Memory admin actions.';
+
+async function isSiteAdmin(): Promise<boolean> {
+  const reply = await readJson<{ permissions?: { ADMINISTER?: { havePermission?: unknown } } }>(
+    await api.asUser().requestJira(route`/rest/api/3/mypermissions?permissions=ADMINISTER`, { headers: { Accept: 'application/json' } }),
+    'Jira permission check',
+  );
+  return reply.permissions?.ADMINISTER?.havePermission === true;
+}
+
 async function guarded<T>(work: () => Promise<T>): Promise<{ ok: true; result: T } | { ok: false; error: string }> {
   try {
+    if (!(await isSiteAdmin())) return { ok: false, error: NOT_ADMIN };
     return { ok: true, result: await work() };
   } catch (error) {
     // Let the platform show its consent prompt when the user has not yet approved the app's scopes.

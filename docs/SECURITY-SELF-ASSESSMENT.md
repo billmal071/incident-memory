@@ -25,7 +25,7 @@ Open items: `read:confluence-space.summary` should be removed. `forge lint` does
 - Agent actions and admin-page calls to Jira and Confluence use `api.asUser()`, so the product's own permission checks apply to every read and write.
 - The single `api.asApp()` call is the Teamwork Graph connection event, which has no user. It reads only `/rest/api/3/serverInfo`, runs no issue search, and sends deployments without incident links, because the app can see restricted issues and graph objects are visible site-wide.
 - Saved investigations are shared across users of an issue, so `get-investigation` first checks that the reader can see the issue, then that they can see every incident, runbook and comment the investigation was built from (`canSeeSources` in `src/forge/handlers.ts`). A stored copy without recorded sources is not shown.
-- The admin page is a `jira:adminPage` module. Its resolver does not add its own admin check; it relies on the module's placement in Jira administration and on `asUser` permissions for every create and delete.
+- The admin page is a `jira:adminPage` module. Its resolver does not rely on that placement alone: before every action (`defaults`, `load`, `remove`, `selfCheck`) it calls `GET /rest/api/3/mypermissions?permissions=ADMINISTER` as the user and refuses unless `havePermission` is `true` (the Jira administrator global permission). A failed check also refuses. Every create and delete still runs `asUser`, so product permissions apply on top (`src/forge/admin.ts`, tests in `src/forge/admin.test.ts`).
 - Demo removal deletes only issues carrying one of the loader's own `seed-` labels, seeded pages found by title and seeded change records.
 
 ## Read-only actions
