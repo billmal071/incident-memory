@@ -71,7 +71,7 @@ Limits: the sets are tiny (6 to 20 cases, so one case moves a score by several p
 
 ## Tests
 
-`npm test` (vitest) on this branch: 23 test files, 258 tests passed and 2 expected failures (the `it.fails` claims above), 260 total.
+`npx vitest run --exclude '.claude/**' --exclude 'node_modules/**'` on this branch (2026-12-11): 27 test files, 332 tests passed and 2 expected failures (the `it.fails` claims above), 334 total.
 
 ## Admin demo-data loader
 
@@ -100,7 +100,12 @@ forge install      # choose Jira and Confluence, and your site
 
 Per-user consent: because every call runs as the user (`asUser`), each user sees a consent popup the first time the agent or the admin page needs product access, and must approve the app's scopes. The admin page surfaces this prompt. If a user declines, calls for that user fail. After a scope change Forge requires `forge install --upgrade` and new consent.
 
-Not yet written down or verified: enabling the agent for users in Rovo, tested environment names, `forge lint` output for the current manifest: [TODO]. See [docs/BUILD.md](docs/BUILD.md) for bundling notes and `npm run bundle-check`.
+Checks on the current manifest and code (2026-12-11, Forge CLI 15.1.0):
+
+- `forge lint`: 0 errors, 1 warning. The warning is `MANIFEST_INVALID_RULE`: "The "app.rovo" field is now required when using rovo:skill or rovo:mcp modules. Update your manifest before 5 Jan 2027 to avoid future deployment failures." Not fixed yet.
+- `npm run bundle-check`: bundle ok, and the bundle exports all nine handlers (`adminHandler`, `draftPostmortem`, `fetchComments`, `findRecentChanges`, `findRunbooks`, `findSimilarIncidents`, `getInvestigation`, `investigate`, `onConnectionChange`). See [docs/BUILD.md](docs/BUILD.md) for bundling notes.
+
+Rovo: Rovo is currently disabled on the development site (support ticket ECOSYS-169804, filed 2026-12-11), so the agent has not been verified live and the steps to enable it for users are not yet written down. Tested environment names are also not yet written down.
 
 ## Scopes
 
@@ -111,10 +116,10 @@ Nine scopes are declared: `read:jira-work`, `write:jira-work`, `search:confluenc
 - Every agent action and admin-page call to Jira and Confluence uses `api.asUser()`, so users see only what their own permissions allow. One exception: when an admin connects the Teamwork Graph connector there is no user, so that event reads only the site URL as the app (`api.asApp()`). It does not search issues and sends deployments with no incident links, because the app can see restricted issues and the graph objects are visible to the whole site. Incident links are added only when demo data is loaded on the admin page, which searches as the admin.
 - Deployments written to the Teamwork Graph are visible to everyone on the site (`ATLASSIAN_WORKSPACE`), including the keys of the incidents they are linked to. Change records carry no permissions of their own, so the connector does not replicate any.
 - No external egress: the code makes no calls to outside hosts and the manifest declares no `permissions.external`.
-- `investigate-incident` sends the incident's summary, description and comments, the matched past incidents (summary, root cause, resolution), runbook titles and bodies (first 2,000 characters) and suspect change titles to the Forge LLM API (`@forge/llm`, Atlassian-hosted Claude, declared by the `llm` module). Per the Forge docs the app developer is billed for usage. Atlassian's data-handling terms for Forge LLMs have not been reviewed for this app: [TODO].
+- `investigate-incident` sends the incident's summary, description and comments, the matched past incidents (summary, root cause, resolution), runbook titles and bodies (first 2,000 characters) and suspect change titles to the Forge LLM API (`@forge/llm`, Atlassian-hosted Claude, declared by the `llm` module). Per the Forge docs the app developer is billed for usage. What Atlassian documents about Forge LLM data handling: the models are Atlassian-hosted and calling them "doesn't require data egress from the Atlassian Platform", with app data staying "contained within Atlassian cloud" ([Forge LLMs GA announcement](https://www.atlassian.com/blog/development/forge-llms-api-is-now-ga-heres-how-you-can-build-ai-native-apps-on-atlassian)); requests go through the same moderation checks as Atlassian's first-party AI and Rovo features ([Forge LLMs API reference](https://developer.atlassian.com/platform/forge/runtime-reference/forge-llms-api/)); and by using Forge LLMs the developer instructs Atlassian to apply moderation and to submit end-user queries to Forge LLMs for processing on the developer's behalf ([Forge Terms, section 7.3](https://developer.atlassian.com/platform/forge/developer-terms/)). Not verified: how long Atlassian retains or logs prompts and replies, whether they are used for model training, and the processing region. The official pages above do not say; the only statements found are from an Atlassian staff reply in the [RFC-117 community thread](https://community.developer.atlassian.com/t/rfc-117-forge-llms/96506?page=2) (no training use; no data stored out of region; logging details "still being finalised"), which is not an official commitment.
 - No action writes to Jira or Confluence. Ticket and page text is treated as untrusted data, with the limits described above. The Teamwork Graph connector is not an action: it writes deployments to the graph when an admin connects it or demo data is loaded.
-- KVS holds demo change records, investigations saved by `investigate-incident` (the hypotheses, cited evidence text and source ids) and the connector's connection id. Retention and deletion on uninstall: [TODO].
-- Privacy policy and Marketplace security self-assessment: [TODO].
+- KVS holds demo change records, investigations saved by `investigate-incident` (the hypotheses, cited evidence text and source ids) and the connector's connection id. The app has no uninstall hook and never deletes saved investigations itself; removing demo data deletes only the demo change records. On uninstall, Forge-hosted storage (KVS included) is soft-deleted and retained for 28 days; a recovery request must be made within 21 days, and reinstalling creates a new installation that does not get the old data back automatically ([Forge storage reference](https://developer.atlassian.com/platform/forge/runtime-reference/storage-api/), [Data lifecycle for Forge-hosted storage](https://developer.atlassian.com/platform/forge/storage-reference/hosted-storage-data-lifecycle/)). Forge storage keeps data in the location of the host Atlassian app (same storage reference).
+- Privacy: [docs/PRIVACY.md](docs/PRIVACY.md). Security self-assessment: [docs/SECURITY-SELF-ASSESSMENT.md](docs/SECURITY-SELF-ASSESSMENT.md).
 
 ## Repository layout
 
@@ -122,6 +127,6 @@ Nine scopes are declared: `read:jira-work`, `write:jira-work`, `search:confluenc
 - `src/core`: retrieval, ranking, validation, eval, seed data. No Forge imports.
 - `src/forge`: Jira, Confluence, KVS and Forge LLM adapters, action handlers, admin resolver, seed writer.
 - `src/frontend`: admin page (UI Kit).
-- `docs`: BUILD.md, EVAL.md, SCOPES.md, TEAMWORK-GRAPH.md.
+- `docs`: BUILD.md, EVAL.md, PRIVACY.md, SCOPES.md, SECURITY-SELF-ASSESSMENT.md, TEAMWORK-GRAPH.md.
 
 License: MIT, see [LICENSE](LICENSE).

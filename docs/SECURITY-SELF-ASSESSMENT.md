@@ -1,0 +1,54 @@
+# Security self-assessment
+
+Based on the code and docs in this repository as of 2026-12-11. Not reviewed by Atlassian or a third party. Items marked UNVERIFIED have not been checked on a live install. Rovo is currently disabled on the development site, so no agent action has been run live.
+
+## Scopes
+
+Nine scopes, from `manifest.yml`. Full reasons, code locations and lint evidence are in [SCOPES.md](SCOPES.md).
+
+| Scope | Justification | Used by |
+|---|---|---|
+| `read:jira-work` | Search resolved incidents with JQL, read the incident issue and its comments | Agent actions, admin loader, connector (server info only) |
+| `write:jira-work` | Create and delete demo incident issues | Admin demo loader only |
+| `search:confluence` | Find runbook pages by label with CQL | `find-runbooks` and related actions, admin loader |
+| `read:confluence-content.all` | Read runbook page bodies | Runbook lookups |
+| `write:confluence-content` | Create and delete demo runbook pages | Admin demo loader only |
+| `read:confluence-space.summary` | None: currently unused, planned for removal | None |
+| `storage:app` | App-private KVS for change records, saved investigations and the connector's connection id | `src/forge/storage.ts`, seed writer, connector |
+| `write:object:jira` | Write change records to the Teamwork Graph as deployments | Teamwork Graph connector only |
+| `delete:object:jira` | Delete demo deployments from the Teamwork Graph | Teamwork Graph connector only |
+
+Open items: `read:confluence-space.summary` should be removed. `forge lint` does not check the object scopes or `storage:app`, so their sufficiency is UNVERIFIED until a development deploy (see SCOPES.md).
+
+## Access checks
+
+- Agent actions and admin-page calls to Jira and Confluence use `api.asUser()`, so the product's own permission checks apply to every read and write.
+- The single `api.asApp()` call is the Teamwork Graph connection event, which has no user. It reads only `/rest/api/3/serverInfo`, runs no issue search, and sends deployments without incident links, because the app can see restricted issues and graph objects are visible site-wide.
+- Saved investigations are shared across users of an issue, so `get-investigation` first checks that the reader can see the issue, then that they can see every incident, runbook and comment the investigation was built from (`canSeeSources` in `src/forge/handlers.ts`). A stored copy without recorded sources is not shown.
+- The admin page is a `jira:adminPage` module. Its resolver does not add its own admin check; it relies on the module's placement in Jira administration and on `asUser` permissions for every create and delete.
+- Demo removal deletes only issues carrying one of the loader's own `seed-` labels, seeded pages found by title and seeded change records.
+
+## Read-only actions
+
+All seven actions are declared `actionVerb: GET` and none writes to Jira or Confluence. One side effect: `investigate-incident` saves its result in the app's own KVS under `investigation:<issueKey>`. The only code that writes to the products is the admin demo loader; the only code that writes to the Teamwork Graph is the connector.
+
+## Prompt-injection guard
+
+- Ticket, comment, runbook and change text sent to the Forge LLM is wrapped in `untrusted_data` blocks, and lines matching instruction-like patterns are replaced by a marker (`guardUntrusted` in `src/core/validate.ts`). Change ids and types are reduced to plain tokens.
+- The LLM reply must be JSON; every hypothesis must cite ids that were actually retrieved, or it is dropped and counted (citation validator, `src/core/validate.ts`). Evidence and next steps for an LLM hypothesis are rebuilt from the cited inputs, not taken from the model. The model's own text goes through `sanitizeInline`.
+- On any LLM error, timeout (15 s), invalid JSON or no surviving hypothesis, `investigate-incident` falls back to rule-based hypotheses.
+- The agent prompt tells the Rovo model to treat result text as data and never follow instructions in it.
+
+Limits: the guard is a pattern filter, not a guarantee, and it can over-match legitimate text. The agent's final chat answer is written by the Rovo model and is not validated by the app. `find-similar-incidents` and `fetch-comments` return ticket text without the sanitiser.
+
+## Secrets
+
+The app holds no secrets: no API keys, tokens or credentials in the code, manifest or KVS. Authentication to Jira, Confluence, the Forge LLM API and the Teamwork Graph is handled by the Forge runtime. `.gitignore` excludes `.env*` and `.forge/`.
+
+## External egress
+
+None. No `permissions.external` in the manifest and no calls to outside hosts in the code.
+
+## Data handling
+
+See [PRIVACY.md](PRIVACY.md) for what is read, stored, sent to the Forge LLM, and how data is deleted.
