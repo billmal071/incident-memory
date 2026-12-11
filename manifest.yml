@@ -209,7 +209,12 @@ modules:
       datasource:
         onConnectionChange:
           function: graphConnectionChange
+  preUninstall:
+    - key: incident-memory-pre-uninstall
+      function: preUninstallCleanup
   function:
+    - key: preUninstallCleanup
+      handler: index.onPreUninstall
     - key: graphConnectionChange
       handler: index.onConnectionChange
     - key: admin-resolver

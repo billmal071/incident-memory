@@ -19,8 +19,8 @@ Only in the app's own Forge KVS (scope `storage:app`):
 | Key | Contents | Written by | Deleted by the app |
 |---|---|---|---|
 | `change:...` | Change records (deploys, commits, config changes) | Admin demo loader | Admin "Remove" |
-| `investigation:<issueKey>` | The latest `investigate-incident` result: hypotheses, cited evidence text, next steps, and the ids of the incidents, runbooks and comments it was built from | `investigate-incident` (overwrites the previous one) | Never |
-| `graph:connection` | The Teamwork Graph connection id | Teamwork Graph connector | When the connection is removed |
+| `investigation:<issueKey>` | The latest `investigate-incident` result: hypotheses, cited evidence text, next steps, and the ids of the incidents, runbooks and comments it was built from | `investigate-incident` (overwrites the previous one) | Before uninstall (`preUninstall` trigger) |
+| `graph:connection` | The Teamwork Graph connection id | Teamwork Graph connector | When the connection is removed, and before uninstall |
 
 A saved investigation is returned by `get-investigation` only to a user who can still see the issue and every incident, runbook and comment it was built from (`canSeeSources` in `src/forge/handlers.ts`).
 
@@ -56,7 +56,7 @@ None. The code calls no outside hosts, and the manifest declares no `permissions
 ## Deletion and retention
 
 - Admin "Remove" deletes the demo issues, demo runbook pages, demo change records and demo graph deployments. It does not delete saved investigations.
-- The app has no uninstall hook.
+- Before uninstall, a `preUninstall` trigger (`onPreUninstall` in `src/forge/lifecycle.ts`) deletes every `investigation:` key and the `graph:connection` key from KVS. It does not delete change records or Teamwork Graph deployments. Forge runs it only for an uninstall started from the UI or CLI, without a user, with a 55-second timeout; if it fails or times out the uninstall still goes ahead and anything not yet deleted falls under the retention below ([pre-uninstall trigger](https://developer.atlassian.com/platform/forge/manifest-reference/modules/pre-uninstall-trigger/)). Saved investigations are not deleted at any other time.
 - On uninstall, Forge-hosted storage (KVS included) is soft-deleted and retained for 28 days. A recovery request must be made within 21 days. Reinstalling creates a new installation that does not automatically restore the old data. Sources: [Forge storage reference](https://developer.atlassian.com/platform/forge/runtime-reference/storage-api/), [Data lifecycle for Forge-hosted storage](https://developer.atlassian.com/platform/forge/storage-reference/hosted-storage-data-lifecycle/).
 - Data residency: Forge storage keeps data in the location of the host Atlassian app ([Forge storage reference](https://developer.atlassian.com/platform/forge/runtime-reference/storage-api/)).
 - Not verified: what happens to Teamwork Graph deployments written by the connector when the app is uninstalled.

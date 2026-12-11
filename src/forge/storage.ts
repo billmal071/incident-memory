@@ -28,6 +28,20 @@ async function changesWithPrefix(prefix: string, pageSize: number): Promise<Chan
   return found;
 }
 
+export async function deleteKeysWithPrefix(prefix: string, pageSize = PAGE_SIZE): Promise<number> {
+  const keys: string[] = [];
+  let cursor: string | undefined;
+  do {
+    let builder = kvs.query().where('key', WhereConditions.beginsWith(prefix)).limit(pageSize);
+    if (cursor) builder = builder.cursor(cursor);
+    const page = await builder.getMany();
+    keys.push(...page.results.map((r) => r.key));
+    cursor = page.nextCursor;
+  } while (cursor);
+  for (const key of keys) await kvs.delete(key);
+  return keys.length;
+}
+
 export function listAllChanges(pageSize = PAGE_SIZE): Promise<ChangeRecord[]> {
   return changesWithPrefix('change:', pageSize);
 }
