@@ -71,7 +71,7 @@ Limits: the sets are tiny (6 to 20 cases, so one case moves a score by several p
 
 ## Tests
 
-`npx vitest run --exclude '.claude/**' --exclude 'node_modules/**'` on this branch (2026-12-11): 27 test files, 332 tests passed and 2 expected failures (the `it.fails` claims above), 334 total.
+`npx vitest run --exclude '.claude/**' --exclude 'node_modules/**'` on this branch (2026-12-11): 29 test files, 343 tests passed and 2 expected failures (the `it.fails` claims above), 345 total.
 
 ## Admin demo-data loader
 
