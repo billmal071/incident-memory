@@ -37,6 +37,23 @@ describe('cleanupBeforeUninstall', () => {
     expect(kvs.values.size).toBe(0);
   });
 
+  it('deletes the graph connection before any investigation, so a cleanup cut short still removes it', async () => {
+    for (let i = 1; i <= 3; i++) await kvs.set(`investigation:INC-${i}`, { mode: 'llm' });
+    await kvs.set('graph:connection', { connectionId: 'c-1', name: 'n' });
+    const deleted: string[] = [];
+    const deleteKey = kvs.delete.bind(kvs);
+    kvs.delete = async (key: string) => {
+      if (key.startsWith('investigation:') && deleted.some((k) => k.startsWith('investigation:'))) throw new Error('invocation timed out');
+      deleted.push(key);
+      await deleteKey(key);
+    };
+
+    await expect(cleanupBeforeUninstall(2)).rejects.toThrow('invocation timed out');
+
+    expect(deleted).toEqual(['graph:connection', 'investigation:INC-1']);
+    expect(kvs.values.has('graph:connection')).toBe(false);
+  });
+
   it('succeeds with nothing stored', async () => {
     expect(await cleanupBeforeUninstall(3)).toEqual({ investigationsDeleted: 0, connectionDeleted: false });
   });

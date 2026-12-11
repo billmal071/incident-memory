@@ -8,9 +8,9 @@ export interface UninstallCleanupReport {
 }
 
 export async function cleanupBeforeUninstall(pageSize?: number): Promise<UninstallCleanupReport> {
-  const investigationsDeleted = await deleteKeysWithPrefix('investigation:', pageSize);
   const connectionDeleted = (await kvs.get(CONNECTION_KEY)) !== undefined;
   if (connectionDeleted) await kvs.delete(CONNECTION_KEY);
+  const investigationsDeleted = await deleteKeysWithPrefix('investigation:', pageSize);
   return { investigationsDeleted, connectionDeleted };
 }
 

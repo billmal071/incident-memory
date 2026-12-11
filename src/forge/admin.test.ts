@@ -32,7 +32,7 @@ const { adminHandler } = await import('./admin');
 const PERMISSIONS_PATH = '/rest/api/3/mypermissions?permissions=ADMINISTER';
 const DENIED = 'Only Jira administrators can use Incident Memory admin actions.';
 
-function siteAdmin(havePermission: boolean, rest: Responder = () => ({ status: 200, body: { values: [] } })): Responder {
+function jiraAdmin(havePermission: boolean, rest: Responder = () => ({ status: 200, body: { values: [] } })): Responder {
   return (request) =>
     request.path === PERMISSIONS_PATH ? { status: 200, body: { permissions: { ADMINISTER: { key: 'ADMINISTER', havePermission } } } } : rest(request);
 }
@@ -49,14 +49,14 @@ beforeEach(() => {
   state.kvs = new FakeKvs();
 });
 
-describe('adminHandler site admin check', () => {
+describe('adminHandler Jira admin check', () => {
   it.each([
     ['defaults', {}],
     ['load', { projectKey: 'INC', spaceKey: 'OPS' }],
     ['remove', { projectKey: 'INC', spaceKey: 'OPS' }],
     ['selfCheck', { issueKey: 'INC-1' }],
   ])('denies %s to a user without ADMINISTER and makes no other request', async (functionKey, payload) => {
-    const fake = useResponder(siteAdmin(false));
+    const fake = useResponder(jiraAdmin(false));
     expect(await call(functionKey, payload)).toEqual({ ok: false, error: DENIED });
     expect(fake.requests.map((r) => r.path)).toEqual([PERMISSIONS_PATH]);
   });
@@ -74,8 +74,30 @@ describe('adminHandler site admin check', () => {
     expect(fake.requests.map((r) => r.path)).toEqual([PERMISSIONS_PATH]);
   });
 
-  it('runs the action for a site admin, checking permission first and as the user', async () => {
-    const fake = useResponder(siteAdmin(true, () => ({ status: 200, body: { values: [{ key: 'INC', name: 'Incidents' }] } })));
+  it('denies when havePermission is the string "true" rather than the boolean', async () => {
+    const fake = useResponder((request) =>
+      request.path === PERMISSIONS_PATH
+        ? { status: 200, body: { permissions: { ADMINISTER: { key: 'ADMINISTER', havePermission: 'true' } } } }
+        : { status: 200, body: { values: [] } },
+    );
+    expect(await call('defaults')).toEqual({ ok: false, error: DENIED });
+    expect(fake.requests.map((r) => r.path)).toEqual([PERMISSIONS_PATH]);
+  });
+
+  it.each([
+    ['null', null],
+    ['an array', []],
+    ['a string', 'ADMINISTER'],
+    ['permissions: null', { permissions: null }],
+  ])('denies when the permission response body is %s', async (_label, body) => {
+    const fake = useResponder((request) => (request.path === PERMISSIONS_PATH ? { status: 200, body } : { status: 200, body: { values: [] } }));
+    const reply = await call('defaults');
+    expect(reply.ok).toBe(false);
+    expect(fake.requests.map((r) => r.path)).toEqual([PERMISSIONS_PATH]);
+  });
+
+  it('runs the action for a Jira admin, checking permission first and as the user', async () => {
+    const fake = useResponder(jiraAdmin(true, () => ({ status: 200, body: { values: [{ key: 'INC', name: 'Incidents' }] } })));
     expect(await call('defaults')).toEqual({ ok: true, result: { projects: [{ key: 'INC', name: 'Incidents' }] } });
     expect(fake.requests.map((r) => r.path)).toEqual([PERMISSIONS_PATH, '/rest/api/3/project/search?maxResults=50']);
   });
