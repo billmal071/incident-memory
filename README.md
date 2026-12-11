@@ -103,7 +103,7 @@ Per-user consent: because every call runs as the user (`asUser`), each user sees
 Checks on the current manifest and code (2026-12-11, Forge CLI 15.1.0):
 
 - `forge lint`: 0 errors, 1 warning. The warning is `MANIFEST_INVALID_RULE`: "The "app.rovo" field is now required when using rovo:skill or rovo:mcp modules. Update your manifest before 5 Jan 2027 to avoid future deployment failures." Not fixed yet.
-- `npm run bundle-check`: bundle ok, and the bundle exports all nine handlers (`adminHandler`, `draftPostmortem`, `fetchComments`, `findRecentChanges`, `findRunbooks`, `findSimilarIncidents`, `getInvestigation`, `investigate`, `onConnectionChange`). See [docs/BUILD.md](docs/BUILD.md) for bundling notes.
+- `npm run bundle-check`: bundle ok, and the bundle exports all ten handlers (`adminHandler`, `draftPostmortem`, `fetchComments`, `findRecentChanges`, `findRunbooks`, `findSimilarIncidents`, `getInvestigation`, `investigate`, `onConnectionChange`, `onPreUninstall`). See [docs/BUILD.md](docs/BUILD.md) for bundling notes.
 
 Rovo: Rovo is currently disabled on the development site (support ticket ECOSYS-169804, filed 2026-12-11), so the agent has not been verified live and the steps to enable it for users are not yet written down. Tested environment names are also not yet written down.
 
