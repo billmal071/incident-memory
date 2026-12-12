@@ -6,6 +6,18 @@ All incidents, runbooks, services and changes in the seed data are fictional (se
 
 Demo video: [TODO]. Screenshots: [TODO]. Marketplace or listing URL: [TODO].
 
+## Install for judges (about 5 minutes)
+
+You need to be an admin of a Jira Cloud site with Rovo enabled and a Confluence space.
+
+1. Open the [install link](https://developer.atlassian.com/console/install/5b03f5b3-a7b6-48bb-99c5-c0386943c601?signature=AYABeAaGRoEc6grMwQOYDnsb66IAAAADAAdhd3Mta21zAEthcm46YXdzOmttczp1cy13ZXN0LTI6NzA5NTg3ODM1MjQzOmtleS83MDVlZDY3MC1mNTdjLTQxYjUtOWY5Yi1lM2YyZGNjMTQ2ZTcAuAECAQB4CxqLTo9l4lqXuFjNim1xJM%2Bp%2F3TVP9xHS2BrU5DRRucBfIqWLjBHwk%2BCPZGulhoIswAAAH4wfAYJKoZIhvcNAQcGoG8wbQIBADBoBgkqhkiG9w0BBwEwHgYJYIZIAWUDBAEuMBEEDDnikCw65UzudePhAgIBEIA71pOePa5IhLTNJ385ti%2BdGHSaNlwoVjZtXJcus9rw3N1GnSEFqQPMsCa5ZPkx0xNZkCOiQMPa1a0qQwoAB2F3cy1rbXMAS2Fybjphd3M6a21zOmV1LXdlc3QtMTo3MDk1ODc4MzUyNDM6a2V5LzQ2MzBjZTZiLTAwYzMtNGRlMi04NzdiLTYyN2UyMDYwZTVjYwC4AQICAHi9bVMAkme4qVQX1fQHo6ePw3H40A7cGfz7yrmSfBWMXgEsEv2S%2FjOTwKZvphzmHRSDAAAAfjB8BgkqhkiG9w0BBwagbzBtAgEAMGgGCSqGSIb3DQEHATAeBglghkgBZQMEAS4wEQQMwqSlvCJH4wmM90akAgEQgDudb%2FYJFHov%2B4KpNQsjRM5Gt5Bbsj0nAlFnOkOZnwvEXo%2B8W%2B0FhMoxCkQpsEkUxQRZGR8%2B4t33dvQevQAHYXdzLWttcwBLYXJuOmF3czprbXM6dXMtZWFzdC0xOjcwOTU4NzgzNTI0MzprZXkvNmMxMjBiYTAtNGNkNS00OTg1LWI4MmUtNDBhMDQ5NTJjYzU3ALgBAgIAeDYASx0XCjkny4iLV6vz%2BKtEGSGT6kdt0QRpkn6D%2FlVEAd%2BIcuGaFko7eTEM76rg51AAAAB%2BMHwGCSqGSIb3DQEHBqBvMG0CAQAwaAYJKoZIhvcNAQcBMB4GCWCGSAFlAwQBLjARBAy0M9dOrXB3sgIBqiMCARCAOzfDpwfjgzs9AaKZX7nQ3H1Smji1ICkKM0QUTtPppoXY7ztxu6AVfPih6bj8QfjyyCpRejNfdTmM6NkDAgAAAAAMAAAQAAAAAAAAAAAAAAAAAPA2JcMzYTMcxEhlwojYLtz%2F%2F%2F%2F%2FAAAAAQAAAAAAAAAAAAAAAQAAADJKzaF7764dSLXhy9vF5GAmtySSMjBYRL5%2FzFBkTCfEo2KPDFXznMbYMmNzQNVK4dlRyuwH0DGaxnqwfHrtvyzEDxw%3D&product=jira) and install on **Jira** (choose your site, accept the permissions).
+2. Install the same app on **Confluence** (the runbook lookup reads Confluence pages), on the same site. The install page offers a product choice. Not yet verified: whether the agent still works if the Confluence install is skipped; the runbook lookup will not.
+3. In Jira, open Settings, Apps, **Incident Memory**. Enter a project key that has an Incident type (a service project is ideal) and an existing Confluence space key, then click **Load demo data** (it loads in chunks and shows progress; keep the page open until it says done).
+4. Open Rovo chat, pick the **Incident Memory** agent and ask: "Investigate incident <the live incident key shown on the admin page>".
+5. Optional, for the Teamwork Graph bonus: Atlassian Administration, Connectors, Add connector, **Incident Memory changes**, Connect, then click Load demo data again to send the changes.
+
+All demo data is fictional and can be removed from the same admin page.
+
 ## What is built and what is planned
 
 Built and in this branch:
