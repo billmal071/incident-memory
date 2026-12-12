@@ -14,7 +14,7 @@ Built and in this branch:
 - Seven Rovo actions, all `actionVerb: GET`: `find-similar-incidents`, `find-runbooks`, `find-recent-changes`, `investigate-incident`, `draft-postmortem`, `get-investigation`, `fetch-comments`. The same seven are exposed as a Rovo MCP tool set (`rovo:mcp`). None writes to Jira or Confluence. `investigate-incident` has one side effect: it saves its result to the app's own KVS (see below).
 - A retrieval core in TypeScript (`src/core`): BM25, phrase concepts, similar-incident ranker, runbook ranker, suspect-change window, citation validator, injection guard, and an LLM rerank step with BM25 fallback.
 - Forge adapters (`src/forge`) for Jira, Confluence and Forge key-value storage (KVS).
-- An admin page that loads and removes demo data. Each call to the admin resolver starts no new issue or page after 14 s and starts the change-record and Teamwork Graph step only before 10 s, then returns `done` and `remaining`; the page calls again until `done` (it stops after three calls in a row with no progress). Up to four issues or pages are written at a time. A reload skips issues that already exist, matched by their `seed-*` label or by the `im-demo` label plus the exact demo summary (an issue left half-created by an earlier timed-out run has no `seed-*` label), and pages that already exist by title. Remove matches issues the same way.
+- An admin page that loads and removes demo data. Each call to the admin resolver starts no new issue or page after 14 s and starts the change-record and Teamwork Graph step only before 10 s (or at any time when the call had nothing left to write), then returns `done` and `remaining`; the page calls again until `done` (it stops after three calls in a row with no progress). Up to four issues or pages are written at a time. A reload skips issues that already exist, matched by their `seed-*` label or by the `im-demo` label plus the exact demo summary (an issue left half-created by an earlier timed-out run has no `seed-*` label), and pages that already exist by title. Because Jira search is eventually consistent, each created issue is also recorded in KVS (`seed:created:<project>:<seedId>`) as soon as Jira returns its key; a reload treats a recorded issue as existing when a direct read of its key finds it. Remove matches issues the same way, also deletes recorded issues the search does not return yet, and counts only deletes that did not return 404. The `preUninstall` trigger deletes the `seed:created:` records.
 - A retrieval eval harness (`npm run eval`) with baselines.
 
 Also built (unit tested against fakes; not yet verified on a live Rovo install):
@@ -71,7 +71,7 @@ Limits: the sets are tiny (6 to 20 cases, so one case moves a score by several p
 
 ## Tests
 
-`npx vitest run --exclude '.claude/**' --exclude 'node_modules/**'` on this branch (2026-12-12): 30 test files, 368 tests passed and 2 expected failures (the `it.fails` claims above), 370 total.
+`npx vitest run --exclude '.claude/**' --exclude 'node_modules/**'` on this branch (2026-12-12): 31 test files, 400 tests passed and 2 expected failures (the `it.fails` claims above), 402 total.
 
 ## Admin demo-data loader
 
