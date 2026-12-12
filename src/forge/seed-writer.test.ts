@@ -1,12 +1,19 @@
-import { describe, expect, it, vi } from 'vitest';
-import { fakeProduct, type RecordedRequest, type Responder } from './fakes';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { FakeKvs, fakeProduct, type RecordedRequest, type Responder } from './fakes';
 
-const product = vi.hoisted(() => ({ fake: null as unknown }));
+const product = vi.hoisted(() => ({ fake: null as unknown, kvs: null as unknown }));
 
 vi.mock('@forge/api', async (importOriginal) => {
   const actual = await importOriginal<typeof import('@forge/api')>();
-  const asUser = () => ({ requestConfluence: (product.fake as ReturnType<typeof fakeProduct>).request });
+  const request = (...args: Parameters<ReturnType<typeof fakeProduct>['request']>) => (product.fake as ReturnType<typeof fakeProduct>).request(...args);
+  const asUser = () => ({ requestConfluence: request, requestJira: request });
   return { ...actual, default: { ...actual.default, asUser }, asUser };
+});
+
+vi.mock('@forge/kvs', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('@forge/kvs')>();
+  const proxy = new Proxy({}, { get: (_t, prop) => (product.kvs as Record<string | symbol, unknown>)[prop] });
+  return { ...actual, kvs: proxy, default: proxy };
 });
 
 const { ForgeSeedWriter } = await import('./seed-writer');
@@ -96,10 +103,79 @@ describe('ForgeSeedWriter.deletePage', () => {
     expect(fake.requests).toEqual([{ path: '/wiki/api/v2/pages/500', method: 'DELETE', body: undefined }]);
   });
 
-  it('treats an already deleted page as done and fails on other errors', async () => {
+  it('reports a deleted page as deleted', async () => {
+    useResponder(confluence());
+    expect(await new ForgeSeedWriter().deletePage('500')).toBe(true);
+  });
+
+  it('treats an already deleted page as not deleted by this call and fails on other errors', async () => {
     useResponder(confluence({ remove: 404 }));
-    await expect(new ForgeSeedWriter().deletePage('500')).resolves.toBeUndefined();
+    expect(await new ForgeSeedWriter().deletePage('500')).toBe(false);
     useResponder(confluence({ remove: 403 }));
     await expect(new ForgeSeedWriter().deletePage('500')).rejects.toThrow('Confluence delete page failed: 403');
+  });
+});
+
+const issueDraft = { seedId: 'INC-101', summary: 'Checkout slow', description: 'd', service: 'checkout-api', comments: ['Root cause: x'], resolved: false, labels: ['im-demo', 'seed-inc-101'] };
+
+function jira(overrides: { remove?: number; get?: number } = {}): Responder {
+  return (r: RecordedRequest) => {
+    if (r.method === 'GET' && r.path === '/rest/api/3/project/KAN') return { status: 200, body: { issueTypes: [{ id: '1', name: 'Task' }] } };
+    if (r.method === 'POST' && r.path === '/rest/api/3/issue') return { status: 201, body: { key: 'KAN-7' } };
+    if (r.method === 'POST' && r.path === '/rest/api/3/issue/KAN-7/comment') return { status: 201, body: {} };
+    if (r.method === 'PUT' && r.path === '/rest/api/3/issue/KAN-7') return { status: 204, body: {} };
+    if (r.method === 'DELETE' && r.path.startsWith('/rest/api/3/issue/KAN-7')) return { status: overrides.remove ?? 204, body: {} };
+    if (r.method === 'GET' && r.path.startsWith('/rest/api/3/issue/KAN-7')) return { status: overrides.get ?? 200, body: { key: 'KAN-7' } };
+    throw new Error(`unexpected ${r.method} ${r.path}`);
+  };
+}
+
+describe('ForgeSeedWriter issues', () => {
+  beforeEach(() => {
+    product.kvs = new FakeKvs();
+  });
+
+  it('reports the new key as soon as Jira has created the issue, before adding its comments', async () => {
+    const fake = useResponder(jira());
+    const seenAt: string[] = [];
+    const key = await new ForgeSeedWriter().createIssue('KAN', issueDraft, async (created) => {
+      seenAt.push(`${created} after ${fake.requests.map((r) => r.method).join(',')}`);
+    });
+    expect(key).toBe('KAN-7');
+    expect(seenAt).toEqual(['KAN-7 after GET,POST']);
+  });
+
+  it('reports whether a delete removed the issue', async () => {
+    useResponder(jira());
+    expect(await new ForgeSeedWriter().deleteIssue('KAN-7')).toBe(true);
+    useResponder(jira({ remove: 404 }));
+    expect(await new ForgeSeedWriter().deleteIssue('KAN-7')).toBe(false);
+  });
+
+  it('checks that an issue exists by reading it directly', async () => {
+    const fake = useResponder(jira());
+    expect(await new ForgeSeedWriter().issueExists('KAN-7')).toBe(true);
+    expect(fake.requests.map((r) => `${r.method} ${r.path}`)).toEqual(['GET /rest/api/3/issue/KAN-7?fields=summary']);
+    useResponder(jira({ get: 404 }));
+    expect(await new ForgeSeedWriter().issueExists('KAN-7')).toBe(false);
+    useResponder(jira({ get: 500 }));
+    await expect(new ForgeSeedWriter().issueExists('KAN-7')).rejects.toThrow('500');
+  });
+
+  it('stores created issues per project in KVS and forgets them one by one', async () => {
+    const kvs = product.kvs as FakeKvs;
+    const writer = new ForgeSeedWriter();
+    await writer.rememberIssue('KAN', 'INC-101', { key: 'KAN-7', createdAt: '2026-12-12T09:00:00.000Z' });
+    await writer.rememberIssue('KAN', 'live', { key: 'KAN-8', createdAt: '2026-12-12T09:00:01.000Z' });
+    await writer.rememberIssue('KANX', 'live', { key: 'KANX-1', createdAt: '2026-12-12T09:00:02.000Z' });
+    expect([...kvs.values.keys()].sort()).toEqual(['seed:created:KAN:INC-101', 'seed:created:KAN:live', 'seed:created:KANX:live']);
+    expect(await writer.rememberedIssues('KAN')).toEqual(
+      new Map([
+        ['INC-101', { key: 'KAN-7', createdAt: '2026-12-12T09:00:00.000Z' }],
+        ['live', { key: 'KAN-8', createdAt: '2026-12-12T09:00:01.000Z' }],
+      ]),
+    );
+    await writer.forgetIssue('KAN', 'live');
+    expect([...kvs.values.keys()].sort()).toEqual(['seed:created:KAN:INC-101', 'seed:created:KANX:live']);
   });
 });

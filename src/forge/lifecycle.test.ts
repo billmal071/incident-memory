@@ -27,13 +27,13 @@ describe('cleanupBeforeUninstall', () => {
     const report = await cleanupBeforeUninstall(3);
 
     expect([...kvs.values.keys()].sort()).toEqual(['change:checkout-api:2026-06-01T11:40:00.000Z:CHG-1', 'investigationx']);
-    expect(report).toEqual({ investigationsDeleted: 7, connectionDeleted: true });
+    expect(report).toEqual({ investigationsDeleted: 7, seedRecordsDeleted: 0, connectionDeleted: true });
   });
 
   it('runs as the Forge handler, which is called with the trigger payload and the invocation context', async () => {
     await kvs.set('investigation:INC-1', { mode: 'llm' });
     const payload = { context: { cloudId: 'cloud', moduleKey: 'incident-memory-pre-uninstall' }, contextToken: 'token' };
-    expect(await onPreUninstall(payload, { installContext: 'ari:cloud:jira::site/cloud' })).toEqual({ investigationsDeleted: 1, connectionDeleted: false });
+    expect(await onPreUninstall(payload, { installContext: 'ari:cloud:jira::site/cloud' })).toEqual({ investigationsDeleted: 1, seedRecordsDeleted: 0, connectionDeleted: false });
     expect(kvs.values.size).toBe(0);
   });
 
@@ -54,8 +54,16 @@ describe('cleanupBeforeUninstall', () => {
     expect(kvs.values.has('graph:connection')).toBe(false);
   });
 
+  it('deletes the demo loader records of created issues', async () => {
+    await kvs.set('seed:created:KAN:INC-101', { key: 'KAN-7', createdAt: '2026-12-12T09:00:00.000Z' });
+    await kvs.set('seed:created:OPS:live', { key: 'OPS-1', createdAt: '2026-12-12T09:00:00.000Z' });
+    await kvs.set('change:checkout-api:2026-06-01T11:40:00.000Z:CHG-1', { id: 'CHG-1' });
+    expect(await cleanupBeforeUninstall(1)).toEqual({ investigationsDeleted: 0, seedRecordsDeleted: 2, connectionDeleted: false });
+    expect([...kvs.values.keys()]).toEqual(['change:checkout-api:2026-06-01T11:40:00.000Z:CHG-1']);
+  });
+
   it('succeeds with nothing stored', async () => {
-    expect(await cleanupBeforeUninstall(3)).toEqual({ investigationsDeleted: 0, connectionDeleted: false });
+    expect(await cleanupBeforeUninstall(3)).toEqual({ investigationsDeleted: 0, seedRecordsDeleted: 0, connectionDeleted: false });
   });
 
   it('propagates storage errors', async () => {

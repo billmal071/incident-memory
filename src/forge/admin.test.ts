@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 import { FakeKvs, fakeProduct, type Responder } from './fakes';
 
 const state = vi.hoisted(() => ({ user: null as unknown, kvs: null as unknown }));
@@ -105,19 +105,24 @@ describe('adminHandler Jira admin check', () => {
 });
 
 describe('adminHandler load and remove time budget', () => {
-  function siteWithSlowIssueCreates(msPerCreate: number) {
+  function siteWithSlowIssueCreates(msPerCreate: number, options: { msPerDelete?: number; searchLags?: boolean } = {}) {
     const issues = new Map<string, { summary: string; labels: string[] }>();
+    const bornAtSearch = new Map<string, number>();
+    let searches = 0;
     let n = 0;
     const respond: Responder = ({ path, method, body }) => {
       const b = body as { fields?: { summary: string; labels: string[] }; update?: { labels: Array<{ add: string }> } } | undefined;
       if (path === '/rest/api/3/search/jql') {
-        return { status: 200, body: { issues: [...issues].map(([key, i]) => ({ key, fields: { labels: i.labels, summary: i.summary, created: '2026-12-01T10:00:00.000Z' } })) } };
+        searches += 1;
+        const visible = [...issues].filter(([key]) => !options.searchLags || bornAtSearch.get(key)! < searches - 1);
+        return { status: 200, body: { issues: visible.map(([key, i]) => ({ key, fields: { labels: i.labels, summary: i.summary, created: '2026-12-01T10:00:00.000Z' } })) } };
       }
       if (path === '/rest/api/3/project/INC') return { status: 200, body: { issueTypes: [{ id: '10001', name: 'Task' }] } };
       if (path === '/rest/api/3/issue' && method === 'POST') {
         vi.setSystemTime(Date.now() + msPerCreate);
         const key = `INC-${(n += 1)}`;
         issues.set(key, { summary: b!.fields!.summary, labels: [...b!.fields!.labels] });
+        bornAtSearch.set(key, searches);
         return { status: 201, body: { key } };
       }
       const issuePath = /^\/rest\/api\/3\/issue\/(INC-\d+)(\/\w+)?/.exec(path);
@@ -126,10 +131,11 @@ describe('adminHandler load and remove time budget', () => {
         return { status: 204, body: {} };
       }
       if (issuePath && method === 'DELETE') {
-        issues.delete(issuePath[1]!);
-        return { status: 204, body: {} };
+        vi.setSystemTime(Date.now() + (options.msPerDelete ?? 0));
+        return { status: issues.delete(issuePath[1]!) ? 204 : 404, body: {} };
       }
       if (issuePath?.[2] === '/transitions' && method === 'GET') return { status: 200, body: { transitions: [{ id: '31', name: 'Done', to: { statusCategory: { key: 'done' } } }] } };
+      if (issuePath && !issuePath[2] && method === 'GET') return { status: issues.has(issuePath[1]!) ? 200 : 404, body: {} };
       if (issuePath) return { status: 201, body: {} };
       if (path.startsWith('/wiki/rest/api/content/search')) return { status: 200, body: { results: [] } };
       if (path.startsWith('/wiki/api/v2/spaces?keys=') && method === 'GET') return { status: 200, body: { results: [{ id: '42', key: 'OPS' }] } };
@@ -178,6 +184,48 @@ describe('adminHandler load and remove time budget', () => {
     expect(reply.result.done).toBe(true);
     expect(issues.size).toBe(13);
     expect(fake.requests.find((r) => r.path === '/rest/api/3/search/jql')!.body).toMatchObject({ fields: expect.arrayContaining(['summary']) });
+  });
+
+  it('does not duplicate issues when the search has not caught up with the previous call', async () => {
+    const { issues } = siteWithSlowIssueCreates(3_000, { searchLags: true });
+    const replies: Array<{ ok: true; result: Progress }> = [];
+    do replies.push((await call('load', { projectKey: 'INC', spaceKey: 'OPS' })) as { ok: true; result: Progress });
+    while (!replies.at(-1)!.result.done && replies.length < 20);
+    expect(replies.at(-1)!.result.done).toBe(true);
+    expect(replies.length).toBeGreaterThan(2);
+    expect(issues.size).toBe(13);
+    expect(new Set([...issues.values()].map((i) => i.summary)).size).toBe(13);
+  });
+
+  it('removes issues the search has not caught up with yet', async () => {
+    const { issues } = siteWithSlowIssueCreates(0, { searchLags: true });
+    expect(((await call('load', { projectKey: 'INC', spaceKey: 'OPS' })) as { result: Progress }).result.done).toBe(true);
+    const reply = (await call('remove', { projectKey: 'INC', spaceKey: 'OPS' })) as { ok: true; result: Progress & { issuesDeleted: number } };
+    expect(reply.result).toMatchObject({ done: true, issuesDeleted: 13 });
+    expect(issues.size).toBe(0);
+    expect([...(state.kvs as FakeKvs).values.keys()].filter((k) => k.startsWith('seed:created:'))).toEqual([]);
+  });
+
+  it('deletes the demo deployments from the Teamwork Graph only on the remove call that finishes', async () => {
+    const { graph } = (await import('@forge/teamwork-graph')) as unknown as { graph: Record<string, unknown> };
+    const deleted = vi.fn(async () => ({ success: true }));
+    graph.deleteObjectsByExternalId = deleted;
+    onTestFinished(() => {
+      delete graph.deleteObjectsByExternalId;
+    });
+    siteWithSlowIssueCreates(0, { msPerDelete: 3_000 });
+    expect(((await call('load', { projectKey: 'INC', spaceKey: 'OPS' })) as { result: Progress }).result.done).toBe(true);
+    await (state.kvs as FakeKvs).set('graph:connection', { connectionId: 'conn-1', name: 'demo' });
+
+    const first = (await call('remove', { projectKey: 'INC', spaceKey: 'OPS' })) as { ok: true; result: Progress };
+    expect(first.result.done).toBe(false);
+    expect(first.result.graph).toBeNull();
+    expect(deleted).not.toHaveBeenCalled();
+
+    const replies = [first];
+    while (!replies.at(-1)!.result.done && replies.length < 20) replies.push((await call('remove', { projectKey: 'INC', spaceKey: 'OPS' })) as { ok: true; result: Progress });
+    expect(replies.at(-1)!.result.graph).toMatch(/Removed \d+ demo deployments/);
+    expect(deleted).toHaveBeenCalledTimes(1);
   });
 
   it('removes in budgeted calls too', async () => {
