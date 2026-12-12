@@ -254,5 +254,6 @@ permissions:
     - delete:page:confluence
     - read:space:confluence
     - storage:app
+    - read:object:jira
     - write:object:jira
     - delete:object:jira

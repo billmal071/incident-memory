@@ -29,7 +29,7 @@ Incident Memory writes its change records into the Teamwork Graph through a Forg
 - That `forge deploy` accepts the module and that the connector appears under Atlassian Administration > Apps > Connected apps (or wherever the admin connects it on the current UI).
 - That the icons work. They are inline SVG data URIs because the manifest needs a URL and the app has no hosted assets. Swap them for hosted HTTPS URLs if Administration does not render them.
 - That ingestion accepts the objects as sent. Two points conflict in Atlassian's own material: the docs list environment types in upper case (`PRODUCTION`), the SDK's TypeScript type uses lower case. The docs value is used. `schemaVersion` is `2.0`, as in the deployment example.
-- Whether `write:object:jira` and `delete:object:jira` are enough, or `read:object:jira` is also needed (lint does not check these scopes).
+- That adding `read:object:jira` clears the live `HTTP 401: Unauthorized; scope does not match` that `setObjects` returned on 2026-12-12 with only `write:object:jira` and `delete:object:jira` (lint does not check these scopes; see SCOPES.md).
 - The `onConnectionChange` payload shape (`action`, `connectionId`, `name` at the top level) is from the tutorial, not observed.
 - The 25-second default function timeout: a full sync is one JQL search (up to 300 incidents), one server info call and one graph call per 100 changes. Fine for demo data; not measured.
 - Whether deployments and their incident links show in Rovo Search or on the Jira work item. Not every connector object type is indexed for Rovo Search and Chat; the docs keep a separate list.

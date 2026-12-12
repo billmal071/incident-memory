@@ -71,7 +71,7 @@ Limits: the sets are tiny (6 to 20 cases, so one case moves a score by several p
 
 ## Tests
 
-`npx vitest run --exclude '.claude/**' --exclude 'node_modules/**'` on this branch (2026-12-12): 31 test files, 400 tests passed and 2 expected failures (the `it.fails` claims above), 402 total.
+`npx vitest run --exclude '.claude/**' --exclude 'node_modules/**'` on this branch (2026-12-12): 32 test files, 415 tests passed and 2 expected failures (the `it.fails` claims above), 417 total.
 
 ## Admin demo-data loader
 
@@ -109,7 +109,7 @@ Rovo: Rovo is currently disabled on the development site (support ticket ECOSYS-
 
 ## Scopes
 
-Twelve scopes are declared: `read:jira-work`, `write:jira-work`, `search:confluence`, `read:confluence-content.all`, `write:confluence-content`, `read:page:confluence`, `write:page:confluence`, `delete:page:confluence`, `read:space:confluence`, `storage:app`, `write:object:jira`, `delete:object:jira`. The Jira and Confluence write and delete scopes are used only by the admin demo loader; the two object scopes only by the Teamwork Graph connector. The four granular Confluence scopes are for the v2 page and space endpoints, because Confluence removed the v1 page create, read and delete endpoints; adding them is a major version, so existing installs need `forge install --upgrade` and admin consent. Per-scope reasons, which ones are not yet verified by lint, and the upgrade impact are in [docs/SCOPES.md](docs/SCOPES.md).
+Thirteen scopes are declared: `read:jira-work`, `write:jira-work`, `search:confluence`, `read:confluence-content.all`, `write:confluence-content`, `read:page:confluence`, `write:page:confluence`, `delete:page:confluence`, `read:space:confluence`, `storage:app`, `read:object:jira`, `write:object:jira`, `delete:object:jira`. The Jira and Confluence write and delete scopes are used only by the admin demo loader; the three object scopes only by the Teamwork Graph connector. `read:object:jira` was added after `graph.setObjects` returned HTTP 401 "scope does not match" on a live site without it; Atlassian's connector manifest reference lists all three. Adding it is a major version: deploy needs the MAJOR_VERSION_RULE approval, then `forge install --upgrade` and admin consent. The four granular Confluence scopes are for the v2 page and space endpoints, because Confluence removed the v1 page create, read and delete endpoints; adding them is a major version, so existing installs need `forge install --upgrade` and admin consent. Per-scope reasons, which ones are not yet verified by lint, and the upgrade impact are in [docs/SCOPES.md](docs/SCOPES.md).
 
 ## Security and privacy
 

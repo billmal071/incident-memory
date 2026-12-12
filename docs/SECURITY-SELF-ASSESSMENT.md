@@ -4,7 +4,7 @@ Based on the code and docs in this repository as of 2026-12-11. Not reviewed by 
 
 ## Scopes
 
-Twelve scopes, from `manifest.yml`. Full reasons, code locations and lint evidence are in [SCOPES.md](SCOPES.md).
+Thirteen scopes, from `manifest.yml`. Full reasons, code locations and lint evidence are in [SCOPES.md](SCOPES.md).
 
 | Scope | Justification | Used by |
 |---|---|---|
@@ -18,6 +18,7 @@ Twelve scopes, from `manifest.yml`. Full reasons, code locations and lint eviden
 | `delete:page:confluence` | Delete demo runbook pages (v2) | Admin demo loader only |
 | `read:space:confluence` | Resolve the space id from the space key for page create | Admin demo loader only |
 | `storage:app` | App-private KVS for change records, saved investigations and the connector's connection id | `src/forge/storage.ts`, seed writer, connector |
+| `read:object:jira` | Required by the Teamwork Graph connector alongside write and delete; the app reads no objects | Teamwork Graph connector only |
 | `write:object:jira` | Write change records to the Teamwork Graph as deployments | Teamwork Graph connector only |
 | `delete:object:jira` | Delete demo deployments from the Teamwork Graph | Teamwork Graph connector only |
 
