@@ -130,6 +130,20 @@ describe('ForgeGraph', () => {
     expect(await new ForgeGraph().setObjects('conn-1', [deployment('CHG-1')])).toEqual({ ok: false, error: 'Forbidden: app not allowed' });
   });
 
+  it('describes the original SDK error with class, status and response body instead of only the summary text', async () => {
+    const originalError = Object.assign(new Error('Bad Request - invalid entity'), {
+      name: 'ForgeTeamWorkGraphAPIError',
+      status: 400,
+      responseBody: { message: 'environment.type invalid' },
+    });
+    state.sdk.setReply = () => ({ success: false, error: 'Failed to set objects: Bad Request - invalid entity', originalError });
+
+    expect(await new ForgeGraph().setObjects('conn-1', [deployment('CHG-1')])).toEqual({
+      ok: false,
+      error: 'ForgeTeamWorkGraphAPIError (HTTP 400): Bad Request - invalid entity {"message":"environment.type invalid"}',
+    });
+  });
+
   it('deletes in batches of 100 and never sends an empty delete', async () => {
     const ids = Array.from({ length: 150 }, (_, i) => `CHG-${i}`);
 
@@ -234,6 +248,26 @@ describe('graphAfterLoad', () => {
     state.user = fakeProduct(() => ({ status: 500, body: { errorMessages: ['Jira down'] } }));
 
     expect(await graphAfterLoad()).toBe('Teamwork Graph update failed: Jira search failed: 500 Jira down');
+  });
+
+  it('shows the first ingestion failure after the counts', async () => {
+    kvs.values.set(CONNECTION_KEY, { connectionId: 'conn-1', name: 'x' });
+    state.sdk.setReply = () => ({ success: false, error: 'Failed to set objects: Forbidden - app not allowed', originalError: Object.assign(new Error('Forbidden - app not allowed'), { name: 'ForgeTeamWorkGraphAPIError', status: 403 }) });
+
+    expect(await graphAfterLoad()).toBe(
+      'Sent 1 deployments to the Teamwork Graph: 0 accepted, 0 rejected, 1 skipped, 1 failed batches. First failure: ForgeTeamWorkGraphAPIError (HTTP 403): Forbidden - app not allowed',
+    );
+  });
+
+  it('shows a failure the SDK throws before sending, such as its own request validation', async () => {
+    kvs.values.set(CONNECTION_KEY, { connectionId: 'conn-1', name: 'x' });
+    state.sdk.setReply = () => {
+      throw Object.assign(new Error('Bulk ingestion supports maximum 100 objects. Received 101'), { name: 'ForgeTeamWorkGraphValidationError' });
+    };
+
+    expect(await graphAfterLoad()).toBe(
+      'Sent 1 deployments to the Teamwork Graph: 0 accepted, 0 rejected, 1 skipped, 1 failed batches. First failure: ForgeTeamWorkGraphValidationError: Bulk ingestion supports maximum 100 objects. Received 101',
+    );
   });
 });
 

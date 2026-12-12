@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { suspectLinks, syncChangesToGraph, toGraphObjects, type GraphSyncInput } from './graph';
+import { describeGraphFailure, suspectLinks, syncChangesToGraph, toGraphObjects, type GraphSyncInput } from './graph';
 import { FakeGraph } from './ports';
 import type { ChangeRecord, ChangeType, IncidentRecord } from './types';
 
@@ -204,6 +204,7 @@ describe('syncChangesToGraph', () => {
       rejected: [],
       skipped: [{ id: 'CHG-1', reason: 'commit records are not ingested: they carry no repository or file list' }],
       failedBatches: [],
+      firstFailure: null,
       linkedIncidents: 0,
     });
   });
@@ -249,8 +250,28 @@ describe('syncChangesToGraph', () => {
     expect(report.accepted).toBe(1);
     expect(report.failedBatches.map((b) => [b.ids.length, b.ids[0], b.error])).toEqual([
       [100, 'CHG-0', '403 app is not allowed to ingest'],
-      [100, 'CHG-100', 'network down'],
+      [100, 'CHG-100', 'Error: network down'],
     ]);
+    expect(report.firstFailure).toBe('403 app is not allowed to ingest');
+  });
+
+  it('reports the first rejection as the first failure when no batch failed', async () => {
+    const graph = new FakeGraph((objects) => ({ ok: true, accepted: 0, rejected: objects.map((o) => ({ id: o.id, errors: ['environment.type: invalid value'] })) }));
+
+    const report = await syncChangesToGraph(graph, input({ changes: [change('CHG-1', 'deploy', '2026-06-01T09:00:00.000Z')] }));
+
+    expect(report.firstFailure).toBe('CHG-1 rejected: environment.type: invalid value');
+  });
+
+  it('describes a thrown SDK error with its class and status in the failed batch', async () => {
+    const graph = new FakeGraph(() => {
+      throw Object.assign(new Error('Forbidden - app not allowlisted'), { name: 'ForgeTeamWorkGraphAPIError', status: 403 });
+    });
+
+    const report = await syncChangesToGraph(graph, input({ changes: [change('CHG-1', 'deploy', '2026-06-01T09:00:00.000Z')] }));
+
+    expect(report.failedBatches[0]!.error).toBe('ForgeTeamWorkGraphAPIError (HTTP 403): Forbidden - app not allowlisted');
+    expect(report.firstFailure).toBe('ForgeTeamWorkGraphAPIError (HTTP 403): Forbidden - app not allowlisted');
   });
 
   it('counts the incidents linked to at least one ingested deployment', async () => {
@@ -266,6 +287,64 @@ describe('syncChangesToGraph', () => {
 
     expect(graph.calls[0]!.objects[0]!.associations!.set[0]!.values).toEqual(['KAN-1', 'KAN-3']);
     expect(report.linkedIncidents).toBe(2);
+  });
+});
+
+describe('describeGraphFailure', () => {
+  it('keeps a plain string', () => {
+    expect(describeGraphFailure('Failed to set objects: Bad Request - bad url')).toBe('Failed to set objects: Bad Request - bad url');
+  });
+
+  it('names the error class and HTTP status of an API error and appends its response body', () => {
+    const error = Object.assign(new Error('Bad Request - invalid entity (Trace ID: abc)'), {
+      name: 'ForgeTeamWorkGraphAPIError',
+      status: 400,
+      responseBody: { errors: [{ key: 'atlassian:deployment.environment.type', message: 'must be one of' }] },
+    });
+
+    expect(describeGraphFailure(error)).toBe(
+      'ForgeTeamWorkGraphAPIError (HTTP 400): Bad Request - invalid entity (Trace ID: abc) {"errors":[{"key":"atlassian:deployment.environment.type","message":"must be one of"}]}',
+    );
+  });
+
+  it('adds the cause of a network error, which the SDK keeps in details', () => {
+    const error = Object.assign(new Error('Network request failed'), { name: 'ForgeTeamWorkGraphNetworkError', details: { cause: 'fetch failed: ECONNRESET' } });
+
+    expect(describeGraphFailure(error)).toBe('ForgeTeamWorkGraphNetworkError: Network request failed (cause: fetch failed: ECONNRESET)');
+  });
+
+  it('reads the status from a nested response', () => {
+    const error = Object.assign(new Error('Request failed'), { response: { status: 502 } });
+
+    expect(describeGraphFailure(error)).toBe('Error (HTTP 502): Request failed');
+  });
+
+  it('describes a response-like object that is not an Error', () => {
+    expect(describeGraphFailure({ status: 429, statusText: 'Too Many Requests', body: 'slow down' })).toBe('HTTP 429 Too Many Requests: slow down');
+  });
+
+  it('serialises an unknown object instead of printing [object Object]', () => {
+    expect(describeGraphFailure({ code: 'E_WEIRD' })).toBe('{"code":"E_WEIRD"}');
+  });
+
+  it('handles undefined', () => {
+    expect(describeGraphFailure(undefined)).toBe('unknown error');
+  });
+
+  it('redacts bearer tokens, JWTs and token-like fields', () => {
+    const text = describeGraphFailure(
+      'Unauthorized: Authorization: Bearer abc.def-123 sent with {"access_token":"s3cr3t","client_secret":"xyz"} token=t0k3n eyJhbGciOi.eyJzdWIiOi.sig',
+    );
+
+    expect(text).not.toMatch(/abc\.def-123|s3cr3t|xyz|t0k3n|eyJhbGciOi/);
+    expect(text).toBe('Unauthorized: Authorization: Bearer [redacted] sent with {"access_token":"[redacted]","client_secret":"[redacted]"} token=[redacted] [redacted]');
+  });
+
+  it('truncates long messages to 300 characters', () => {
+    const text = describeGraphFailure(new Error('x'.repeat(1000)));
+
+    expect(text).toHaveLength(300);
+    expect(text.endsWith('…')).toBe(true);
   });
 });
 

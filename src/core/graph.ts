@@ -6,6 +6,7 @@ export const DEPLOYMENT_OBJECT_TYPE = 'atlassian:deployment';
 export const MAX_OBJECTS_PER_CALL = 100;
 const MAX_ASSOCIATIONS = 500;
 const SUSPECTS_PER_INCIDENT = 3;
+const MAX_FAILURE_LENGTH = 300;
 const INGESTED: ReadonlySet<ChangeType> = new Set(['deploy', 'config']);
 
 export interface GraphSyncInput {
@@ -28,6 +29,7 @@ export interface GraphSyncReport {
   rejected: GraphRejection[];
   skipped: SkippedChange[];
   failedBatches: Array<{ ids: string[]; error: string }>;
+  firstFailure: string | null;
   linkedIncidents: number;
 }
 
@@ -114,6 +116,7 @@ export async function syncChangesToGraph(graph: GraphPort, input: GraphSyncInput
     rejected: [],
     skipped,
     failedBatches: [],
+    firstFailure: null,
     linkedIncidents: new Set(objects.flatMap((o) => o.associations?.set[0]?.values ?? [])).size,
   };
 
@@ -123,16 +126,70 @@ export async function syncChangesToGraph(graph: GraphPort, input: GraphSyncInput
     try {
       const result = await graph.setObjects(input.connectionId, batch);
       if (!result.ok) {
-        report.failedBatches.push({ ids, error: result.error });
+        report.failedBatches.push({ ids, error: describeGraphFailure(result.error) });
         continue;
       }
       report.accepted += result.accepted;
       report.rejected.push(...result.rejected);
     } catch (error) {
-      report.failedBatches.push({ ids, error: (error as Error).message });
+      report.failedBatches.push({ ids, error: describeGraphFailure(error) });
     }
   }
+  const firstRejection = report.rejected[0];
+  report.firstFailure =
+    report.failedBatches[0]?.error ?? (firstRejection ? describeGraphFailure(`${firstRejection.id} rejected: ${firstRejection.errors.join('; ')}`) : null);
   return report;
+}
+
+export function describeGraphFailure(error: unknown): string {
+  return truncate(redactSecrets(failureText(error)).replace(/\s+/g, ' ').trim());
+}
+
+function failureText(error: unknown): string {
+  if (error === undefined || error === null) return 'unknown error';
+  if (typeof error === 'string') return error;
+  if (typeof error !== 'object') return String(error);
+  const fields = error as Record<string, unknown>;
+  const response = fields.response as Record<string, unknown> | undefined;
+  const status = fields.status ?? response?.status;
+  const httpStatus = typeof status === 'number' ? `HTTP ${status}` : '';
+
+  if (error instanceof Error) {
+    const details = fields.details as Record<string, unknown> | undefined;
+    const cause = details?.cause ?? (error.cause instanceof Error ? error.cause.message : error.cause);
+    const body = fields.responseBody ?? fields.body;
+    return [
+      `${error.name}${httpStatus ? ` (${httpStatus})` : ''}: ${error.message}`,
+      typeof cause === 'string' && cause ? ` (cause: ${cause})` : '',
+      body === undefined || body === null ? '' : ` ${typeof body === 'string' ? body : safeJson(body)}`,
+    ].join('');
+  }
+  if (httpStatus) {
+    const statusText = typeof fields.statusText === 'string' && fields.statusText ? ` ${fields.statusText}` : '';
+    const body = fields.message ?? fields.body;
+    const bodyText = body === undefined || body === null ? '' : `: ${typeof body === 'string' ? body : safeJson(body)}`;
+    return `${httpStatus}${statusText}${bodyText}`;
+  }
+  return typeof fields.message === 'string' ? fields.message : safeJson(error);
+}
+
+function safeJson(value: unknown): string {
+  try {
+    return JSON.stringify(value) ?? String(value);
+  } catch {
+    return String(value);
+  }
+}
+
+function redactSecrets(text: string): string {
+  return text
+    .replace(/\b(Bearer|Basic)\s+[A-Za-z0-9._~+/=-]+/gi, '$1 [redacted]')
+    .replace(/\beyJ[\w-]*\.[\w-]+\.[\w-]*/g, '[redacted]')
+    .replace(/((?:access_?token|refresh_?token|id_?token|token|client_?secret|secret|password|api_?key)"?\s*[:=]\s*"?)[^"\s,&}]+/gi, '$1[redacted]');
+}
+
+function truncate(text: string): string {
+  return text.length <= MAX_FAILURE_LENGTH ? text : `${text.slice(0, MAX_FAILURE_LENGTH - 1)}…`;
 }
 
 function serviceIncidentsUrl(siteUrl: string, service: string): string {

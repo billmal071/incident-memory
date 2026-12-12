@@ -2,7 +2,7 @@ import { route } from '@forge/api';
 import { kvs } from '@forge/kvs';
 import { graph } from '@forge/teamwork-graph';
 import type { Object as GraphObject } from '@forge/teamwork-graph/out/types';
-import { DEPLOYMENT_OBJECT_TYPE, MAX_OBJECTS_PER_CALL, syncChangesToGraph, type GraphSyncReport } from '../core/graph';
+import { DEPLOYMENT_OBJECT_TYPE, describeGraphFailure, MAX_OBJECTS_PER_CALL, syncChangesToGraph, type GraphSyncReport } from '../core/graph';
 import type { GraphDeploymentObject, GraphPort, GraphWriteResult } from '../core/ports';
 import { readJson } from './http';
 import { ForgeJira, jiraAs, type Principal } from './jira';
@@ -24,7 +24,7 @@ export interface ConnectionChangeRequest {
 export class ForgeGraph implements GraphPort {
   async setObjects(connectionId: string, objects: GraphDeploymentObject[]): Promise<GraphWriteResult> {
     const response = await graph.setObjects({ connectionId, objects: objects as unknown as GraphObject[] });
-    if (!response.success) return { ok: false, error: response.error ?? 'Teamwork Graph ingestion failed' };
+    if (!response.success) return { ok: false, error: describeGraphFailure(response.originalError ?? response.error ?? 'Teamwork Graph ingestion failed') };
     return {
       ok: true,
       accepted: response.results?.accepted?.length ?? 0,
@@ -100,7 +100,7 @@ async function graphOutcome(work: () => Promise<string | null>): Promise<string 
 }
 
 export function summarise(report: GraphSyncReport): string {
-  return `Sent ${report.sent} deployments to the Teamwork Graph: ${report.accepted} accepted, ${report.rejected.length} rejected, ${report.skipped.length} skipped, ${report.failedBatches.length} failed batches.`;
+  return `Sent ${report.sent} deployments to the Teamwork Graph: ${report.accepted} accepted, ${report.rejected.length} rejected, ${report.skipped.length} skipped, ${report.failedBatches.length} failed batches.${report.firstFailure ? ` First failure: ${report.firstFailure}` : ''}`;
 }
 
 async function syncChanges(connectionId: string, principal: Principal): Promise<GraphSyncReport> {
