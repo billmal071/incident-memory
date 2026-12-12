@@ -132,7 +132,9 @@ describe('adminHandler load and remove time budget', () => {
       if (issuePath?.[2] === '/transitions' && method === 'GET') return { status: 200, body: { transitions: [{ id: '31', name: 'Done', to: { statusCategory: { key: 'done' } } }] } };
       if (issuePath) return { status: 201, body: {} };
       if (path.startsWith('/wiki/rest/api/content/search')) return { status: 200, body: { results: [] } };
-      if (path === '/wiki/rest/api/content' && method === 'POST') return { status: 200, body: { id: '9001' } };
+      if (path.startsWith('/wiki/api/v2/spaces?keys=') && method === 'GET') return { status: 200, body: { results: [{ id: '42', key: 'OPS' }] } };
+      if (path === '/wiki/api/v2/pages' && method === 'POST') return { status: 200, body: { id: '9001' } };
+      if (path === '/wiki/rest/api/content/9001/label' && method === 'POST') return { status: 200, body: { results: [] } };
       throw new Error(`unexpected ${method} ${path}`);
     };
     return { issues, fake: useResponder(jiraAdmin(true, respond)) };

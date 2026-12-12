@@ -22,6 +22,7 @@ interface IssueType {
 
 export class ForgeSeedWriter implements SeedPorts {
   private issueType?: Promise<string>;
+  private readonly spaceIds = new Map<string, Promise<string>>();
 
   async findDemoIssues(projectKey: string): Promise<FoundIssue[]> {
     if (!PROJECT_KEY.test(projectKey)) throw new Error('Invalid project key');
@@ -94,27 +95,39 @@ export class ForgeSeedWriter implements SeedPorts {
   }
 
   async createPage(spaceKey: string, draft: PageDraft): Promise<string> {
-    const body = draft.body
+    if (!SPACE_KEY.test(spaceKey)) throw new Error('Invalid space key');
+    const lookup = this.spaceIds.get(spaceKey) ?? this.spaceId(spaceKey);
+    this.spaceIds.set(spaceKey, lookup);
+    const spaceId = await lookup;
+    const value = draft.body
       .split('\n')
       .map((line) => `<p>${escapeHtml(line)}</p>`)
       .join('');
-    const response = await api.asUser().requestConfluence(route`/wiki/rest/api/content`, {
+    const response = await api.asUser().requestConfluence(route`/wiki/api/v2/pages`, {
       method: 'POST',
       headers: JSON_HEADERS,
-      body: JSON.stringify({
-        type: 'page',
-        title: draft.title,
-        space: { key: spaceKey },
-        body: { storage: { value: body, representation: 'storage' } },
-        metadata: { labels: draft.labels.map((name) => ({ prefix: 'global', name })) },
-      }),
+      body: JSON.stringify({ spaceId, status: 'current', title: draft.title, body: { representation: 'storage', value } }),
     });
-    return (await readJson<{ id: string }>(response, 'Confluence create page')).id;
+    const id = (await readJson<{ id: string }>(response, 'Confluence create page')).id;
+    if (!PAGE_ID.test(id)) throw new Error(`Confluence create page returned "${id}", not a page id`);
+    if (draft.labels.length === 0) return id;
+    try {
+      const labelled = await api.asUser().requestConfluence(route`/wiki/rest/api/content/${id}/label`, {
+        method: 'POST',
+        headers: JSON_HEADERS,
+        body: JSON.stringify(draft.labels.map((name) => ({ prefix: 'global', name }))),
+      });
+      await readJson(labelled, 'Confluence add labels');
+    } catch (error) {
+      await this.deletePage(id).catch(() => undefined);
+      throw error;
+    }
+    return id;
   }
 
   async deletePage(pageId: string): Promise<void> {
     if (!PAGE_ID.test(pageId)) throw new Error(`"${pageId}" is not a Confluence page id`);
-    const response = await api.asUser().requestConfluence(route`/wiki/rest/api/content/${pageId}`, { method: 'DELETE' });
+    const response = await api.asUser().requestConfluence(route`/wiki/api/v2/pages/${pageId}`, { method: 'DELETE' });
     if (!response.ok && response.status !== 404) throw new Error(`Confluence delete page failed: ${response.status}`);
   }
 
@@ -139,6 +152,16 @@ export class ForgeSeedWriter implements SeedPorts {
       cursor = page.nextCursor;
     } while (cursor);
     return deleted;
+  }
+
+  private async spaceId(spaceKey: string): Promise<string> {
+    const found = await readJson<{ results?: Array<{ id: string; key: string }> }>(
+      await api.asUser().requestConfluence(route`/wiki/api/v2/spaces?keys=${spaceKey}`, { headers: { Accept: 'application/json' } }),
+      'Confluence space lookup',
+    );
+    const space = (found.results ?? []).find((s) => s.key === spaceKey);
+    if (!space) throw new Error(`Confluence space "${spaceKey}" was not found or you cannot see it`);
+    return space.id;
   }
 
   private async issueTypeId(projectKey: string): Promise<string> {

@@ -249,7 +249,10 @@ permissions:
     - search:confluence
     - read:confluence-content.all
     - write:confluence-content
-    - read:confluence-space.summary
+    - read:page:confluence
+    - write:page:confluence
+    - delete:page:confluence
+    - read:space:confluence
     - storage:app
     - write:object:jira
     - delete:object:jira

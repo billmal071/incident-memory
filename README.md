@@ -109,7 +109,7 @@ Rovo: Rovo is currently disabled on the development site (support ticket ECOSYS-
 
 ## Scopes
 
-Nine scopes are declared: `read:jira-work`, `write:jira-work`, `search:confluence`, `read:confluence-content.all`, `write:confluence-content`, `read:confluence-space.summary`, `storage:app`, `write:object:jira`, `delete:object:jira`. The two Jira and Confluence write scopes are used only by the admin demo loader; the two object scopes only by the Teamwork Graph connector. `read:confluence-space.summary` is currently unused and planned for removal. Per-scope reasons, which ones are not yet verified by lint, and the upgrade impact are in [docs/SCOPES.md](docs/SCOPES.md).
+Twelve scopes are declared: `read:jira-work`, `write:jira-work`, `search:confluence`, `read:confluence-content.all`, `write:confluence-content`, `read:page:confluence`, `write:page:confluence`, `delete:page:confluence`, `read:space:confluence`, `storage:app`, `write:object:jira`, `delete:object:jira`. The Jira and Confluence write and delete scopes are used only by the admin demo loader; the two object scopes only by the Teamwork Graph connector. The four granular Confluence scopes are for the v2 page and space endpoints, because Confluence removed the v1 page create, read and delete endpoints; adding them is a major version, so existing installs need `forge install --upgrade` and admin consent. Per-scope reasons, which ones are not yet verified by lint, and the upgrade impact are in [docs/SCOPES.md](docs/SCOPES.md).
 
 ## Security and privacy
 

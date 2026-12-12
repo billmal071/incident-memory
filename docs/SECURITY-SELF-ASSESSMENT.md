@@ -4,21 +4,24 @@ Based on the code and docs in this repository as of 2026-12-11. Not reviewed by 
 
 ## Scopes
 
-Nine scopes, from `manifest.yml`. Full reasons, code locations and lint evidence are in [SCOPES.md](SCOPES.md).
+Twelve scopes, from `manifest.yml`. Full reasons, code locations and lint evidence are in [SCOPES.md](SCOPES.md).
 
 | Scope | Justification | Used by |
 |---|---|---|
 | `read:jira-work` | Search resolved incidents with JQL, read the incident issue and its comments | Agent actions, admin loader, connector (server info only) |
 | `write:jira-work` | Create and delete demo incident issues | Admin demo loader only |
 | `search:confluence` | Find runbook pages by label with CQL | `find-runbooks` and related actions, admin loader |
-| `read:confluence-content.all` | Read runbook page bodies | Runbook lookups |
-| `write:confluence-content` | Create and delete demo runbook pages | Admin demo loader only |
-| `read:confluence-space.summary` | None: currently unused, planned for removal | None |
+| `read:confluence-content.all` | Read runbook page bodies in the CQL search | Runbook search |
+| `read:page:confluence` | Read one runbook page (v2) | Runbook lookup by id |
+| `write:confluence-content` | Add labels to demo runbook pages (v1 label endpoint) | Admin demo loader only |
+| `write:page:confluence` | Create demo runbook pages (v2) | Admin demo loader only |
+| `delete:page:confluence` | Delete demo runbook pages (v2) | Admin demo loader only |
+| `read:space:confluence` | Resolve the space id from the space key for page create | Admin demo loader only |
 | `storage:app` | App-private KVS for change records, saved investigations and the connector's connection id | `src/forge/storage.ts`, seed writer, connector |
 | `write:object:jira` | Write change records to the Teamwork Graph as deployments | Teamwork Graph connector only |
 | `delete:object:jira` | Delete demo deployments from the Teamwork Graph | Teamwork Graph connector only |
 
-Open items: `read:confluence-space.summary` should be removed. `forge lint` does not check the object scopes or `storage:app`, so their sufficiency is UNVERIFIED until a development deploy (see SCOPES.md).
+Open items: `forge lint` does not check the object scopes or `storage:app`, so their sufficiency is UNVERIFIED until a development deploy (see SCOPES.md).
 
 ## Access checks
 

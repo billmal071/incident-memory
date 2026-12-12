@@ -60,11 +60,26 @@ describe('ForgeConfluence.searchRunbooks', () => {
 });
 
 describe('ForgeConfluence.getRunbook', () => {
-  it('reads one page by id', async () => {
-    const fake = useResponder(() => ({ status: 200, body: { ...page('98765', 'Expired certificate replacement'), _links: { webui: '/spaces/OPS/pages/98765', base: 'https://site.example/wiki' } } }));
+  it('reads one page by id with the v2 API, including its storage body and labels', async () => {
+    const fake = useResponder(() => ({
+      status: 200,
+      body: {
+        id: '98765',
+        title: 'Expired certificate replacement',
+        body: { storage: { representation: 'storage', value: '<p>Use when clients report handshake failures.</p>' } },
+        labels: { results: [{ id: '1', name: 'runbook', prefix: 'global' }, { id: '2', name: 'tls', prefix: 'global' }] },
+        _links: { webui: '/spaces/OPS/pages/98765', base: 'https://site.example/wiki' },
+      },
+    }));
     const runbook = await new ForgeConfluence().getRunbook('98765');
-    expect(fake.requests[0]!.path).toBe('/wiki/rest/api/content/98765?expand=body.storage%2Cmetadata.labels');
-    expect(runbook?.url).toBe('https://site.example/wiki/spaces/OPS/pages/98765');
+    expect(fake.requests[0]!.path).toBe('/wiki/api/v2/pages/98765?body-format=storage&include-labels=true');
+    expect(runbook).toEqual({
+      pageId: '98765',
+      title: 'Expired certificate replacement',
+      labels: ['runbook', 'tls'],
+      body: 'Use when clients report handshake failures.',
+      url: 'https://site.example/wiki/spaces/OPS/pages/98765',
+    });
   });
 
   it('returns null for a missing page and refuses non-numeric ids', async () => {

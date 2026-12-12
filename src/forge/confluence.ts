@@ -26,24 +26,32 @@ export class ForgeConfluence implements ConfluencePort {
       .asUser()
       .requestConfluence(route`/wiki/rest/api/content/search?cql=${cql}&expand=${EXPAND}&limit=${SEARCH_LIMIT}`, { headers: { Accept: 'application/json' } });
     const result = await readJson<{ results?: ContentPage[]; _links?: { base?: string } }>(response, 'Confluence search');
-    return (result.results ?? []).map((p) => toRunbook(p, result._links?.base));
+    return (result.results ?? []).map((p) => toRunbook(p, p.metadata?.labels?.results, result._links?.base));
   }
 
   async getRunbook(pageId: string): Promise<RunbookRecord | null> {
     if (!PAGE_ID.test(pageId)) throw new Error(`"${pageId}" is not a Confluence page id`);
-    const response = await api.asUser().requestConfluence(route`/wiki/rest/api/content/${pageId}?expand=${EXPAND}`, { headers: { Accept: 'application/json' } });
+    const response = await api.asUser().requestConfluence(route`/wiki/api/v2/pages/${pageId}?body-format=storage&include-labels=true`, { headers: { Accept: 'application/json' } });
     if (response.status === 404) return null;
-    const page = await readJson<ContentPage>(response, 'Confluence page');
-    return toRunbook(page, page._links?.base);
+    const page = await readJson<V2Page>(response, 'Confluence page');
+    return toRunbook(page, page.labels?.results, page._links?.base);
   }
 }
 
-function toRunbook(page: ContentPage, base: string | undefined): RunbookRecord {
+interface V2Page {
+  id: string;
+  title: string;
+  body?: { storage?: { value?: string } };
+  labels?: { results?: Array<{ name: string }> };
+  _links?: { webui?: string; base?: string };
+}
+
+function toRunbook(page: ContentPage | V2Page, labels: Array<{ name: string }> | undefined, base: string | undefined): RunbookRecord {
   const webui = page._links?.webui;
   return {
     pageId: page.id,
     title: page.title,
-    labels: (page.metadata?.labels?.results ?? []).map((l) => l.name),
+    labels: (labels ?? []).map((l) => l.name),
     body: storageToText(page.body?.storage?.value ?? ''),
     ...(webui ? { url: `${base ?? ''}${webui}` } : {}),
   };
