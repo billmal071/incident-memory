@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import ForgeReconciler, { Button, Heading, Inline, SectionMessage, Stack, Text, Textfield } from '@forge/react';
 import { invoke } from '@forge/bridge';
-import { untilDone } from './until-done';
+import { failureText, untilDone } from './until-done';
 
 const List = ({ items }) => (
   <Stack space="space.050">
@@ -38,13 +38,12 @@ const App = () => {
     let r;
     try {
       r = await call();
-    } catch (error) {
-      setBusy(false);
-      setMessage({ appearance: 'warning', text: 'Approve the access request if one appeared, then click the button again. ' + String(error && error.message ? error.message : error) });
-      return { ok: false };
+    } catch (thrown) {
+      r = { ok: false, thrown };
     }
     setBusy(false);
-    setMessage(r.ok ? { appearance: 'confirmation', text: summarise(r.result) } : { appearance: 'error', text: r.error });
+    if (r.ok) setMessage({ appearance: 'confirmation', text: summarise(r.result) });
+    else setMessage({ appearance: r.thrown ? 'warning' : 'error', text: failureText(r, summarise) });
     return r;
   };
 
@@ -52,7 +51,8 @@ const App = () => {
     const r = await run(repeatUntilDone('load', { projectKey, spaceKey }), (x) =>
       `Created ${x.issuesCreated.length} issues (${x.issuesExisting} already existed), ${x.pagesCreated} runbook pages (${x.pagesExisting} already existed), ${x.changesSaved} change records. Live incident: ${x.liveIssueKey ?? 'none'}.${x.graph ? ` ${x.graph}` : ''}`,
     );
-    if (r.ok && r.result.liveIssueKey) setLiveKey(r.result.liveIssueKey);
+    const live = r.ok ? r.result.liveIssueKey : r.sofar && r.sofar.liveIssueKey;
+    if (live) setLiveKey(live);
   };
 
   const onRemove = () =>
