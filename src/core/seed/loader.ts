@@ -7,6 +7,7 @@ export const DEMO_LABEL = 'im-demo';
 export const LIVE_LABEL = 'im-demo-live';
 const PROJECT_KEY = /^[A-Z][A-Z0-9_]{1,9}$/;
 const SPACE_KEY = /^~?[A-Za-z0-9_-]{1,255}$/;
+export const SEED_CONCURRENCY = 4;
 
 export interface SeedTarget {
   projectKey: string;
@@ -32,8 +33,17 @@ export interface PageDraft {
 export interface FoundIssue {
   key: string;
   labels: string[];
+  summary?: string;
   createdAt?: string;
 }
+
+export interface SeedBudget {
+  clock: () => number;
+  itemsUntil: number;
+  finishUntil: number;
+}
+
+const UNLIMITED: SeedBudget = { clock: () => 0, itemsUntil: Infinity, finishUntil: Infinity };
 
 export interface SeedPorts {
   findDemoIssues(projectKey: string): Promise<FoundIssue[]>;
@@ -53,12 +63,16 @@ export interface LoadReport {
   pagesExisting: number;
   changesSaved: number;
   liveIssueKey: string | null;
+  done: boolean;
+  remaining: number;
 }
 
 export interface RemoveReport {
   issuesDeleted: number;
   pagesDeleted: number;
   changesDeleted: number;
+  done: boolean;
+  remaining: number;
 }
 
 export function validateTarget(target: SeedTarget): SeedTarget {
@@ -101,59 +115,110 @@ function pageTitle(id: string, title: string): string {
   return `${id} ${title}`;
 }
 
-export async function loadDemo(ports: SeedPorts, target: SeedTarget, now: string): Promise<LoadReport> {
-  const t = validateTarget(target);
-  const existing = await ports.findDemoIssues(t.projectKey);
-  const have = new Set(existing.flatMap((i) => i.labels));
-  const report: LoadReport = { issuesCreated: [], issuesExisting: 0, pagesCreated: 0, pagesExisting: 0, changesSaved: 0, liveIssueKey: null };
+function demoIssueMatcher(drafts: IssueDraft[]) {
+  const bySeedLabel = new Map(drafts.map((d) => [seedLabel(d.seedId), d]));
+  const bySummary = new Map(drafts.map((d) => [d.summary, d]));
+  return (issue: FoundIssue): IssueDraft | undefined => {
+    const marked = issue.labels.map((l) => bySeedLabel.get(l)).find((d) => d !== undefined);
+    if (marked) return marked;
+    // A run that timed out mid-create leaves the issue without its seed marker.
+    return issue.labels.includes(DEMO_LABEL) && issue.summary !== undefined ? bySummary.get(issue.summary) : undefined;
+  };
+}
 
-  for (const draft of issueDrafts(now)) {
-    if (have.has(seedLabel(draft.seedId))) {
+async function runWithin(budget: SeedBudget, tasks: Array<() => Promise<void>>): Promise<number> {
+  let next = 0;
+  let failed: { error: unknown } | undefined;
+  const worker = async () => {
+    while (!failed && next < tasks.length && budget.clock() < budget.itemsUntil) {
+      const task = tasks[next++]!;
+      try {
+        await task();
+      } catch (error) {
+        failed ??= { error };
+      }
+    }
+  };
+  await Promise.all(Array.from({ length: SEED_CONCURRENCY }, worker));
+  if (failed) throw failed.error;
+  return tasks.length - next;
+}
+
+export async function loadDemo(ports: SeedPorts, target: SeedTarget, now: string, budget: SeedBudget = UNLIMITED): Promise<LoadReport> {
+  const t = validateTarget(target);
+  const drafts = issueDrafts(now);
+  const existing = await ports.findDemoIssues(t.projectKey);
+  const matchDraft = demoIssueMatcher(drafts);
+  const have = new Set(existing.map(matchDraft).filter((d) => d !== undefined).map((d) => d.seedId));
+  const report: LoadReport = { issuesCreated: [], issuesExisting: 0, pagesCreated: 0, pagesExisting: 0, changesSaved: 0, liveIssueKey: null, done: false, remaining: 0 };
+
+  const tasks: Array<() => Promise<void>> = [];
+  for (const draft of drafts) {
+    if (have.has(draft.seedId)) {
       report.issuesExisting += 1;
       continue;
     }
-    const key = await ports.createIssue(t.projectKey, draft);
-    report.issuesCreated.push(key);
-    if (draft.seedId === 'live') report.liveIssueKey = key;
+    tasks.push(async () => {
+      const key = await ports.createIssue(t.projectKey, draft);
+      report.issuesCreated.push(key);
+      if (draft.seedId === 'live') report.liveIssueKey = key;
+    });
   }
-  report.liveIssueKey ??= existing.find((i) => i.labels.includes(LIVE_LABEL))?.key ?? null;
-
   for (const draft of pageDrafts()) {
-    if (await ports.findPage(t.spaceKey, draft.title)) {
-      report.pagesExisting += 1;
-      continue;
-    }
-    await ports.createPage(t.spaceKey, draft);
-    report.pagesCreated += 1;
+    tasks.push(async () => {
+      if (await ports.findPage(t.spaceKey, draft.title)) {
+        report.pagesExisting += 1;
+        return;
+      }
+      await ports.createPage(t.spaceKey, draft);
+      report.pagesCreated += 1;
+    });
+  }
+  const live = existing.find((i) => i.labels.includes(LIVE_LABEL));
+  report.remaining = await runWithin(budget, tasks);
+  report.liveIssueKey ??= live?.key ?? null;
+  if (report.remaining > 0 || budget.clock() >= budget.finishUntil) {
+    report.remaining += 1;
+    return report;
   }
 
   // Anchor change times to the live incident so "20 minutes before the incident" stays true on every load,
   // and replace earlier copies so repeated loads never duplicate records.
-  const live = existing.find((i) => i.labels.includes(LIVE_LABEL));
   const anchor = live?.createdAt ?? now;
   const changes = seedChanges(anchor);
   await ports.deleteChangesById(changes.map((c) => c.id));
   await ports.saveChanges(changes);
   report.changesSaved = changes.length;
+  report.done = true;
   return report;
 }
 
-export async function removeDemo(ports: SeedPorts, target: SeedTarget, now: string): Promise<RemoveReport> {
+export async function removeDemo(ports: SeedPorts, target: SeedTarget, now: string, budget: SeedBudget = UNLIMITED): Promise<RemoveReport> {
   const t = validateTarget(target);
-  const report: RemoveReport = { issuesDeleted: 0, pagesDeleted: 0, changesDeleted: 0 };
-  const known = new Set(issueDrafts(now).flatMap((d) => d.labels.filter((l) => l.startsWith('seed-'))));
-  for (const issue of await ports.findDemoIssues(t.projectKey)) {
-    // Only delete issues this loader created: a user label alone is not proof.
-    if (!issue.labels.some((l) => known.has(l))) continue;
-    await ports.deleteIssue(issue.key);
-    report.issuesDeleted += 1;
+  const report: RemoveReport = { issuesDeleted: 0, pagesDeleted: 0, changesDeleted: 0, done: false, remaining: 0 };
+  const matchDraft = demoIssueMatcher(issueDrafts(now));
+  const tasks: Array<() => Promise<void>> = [];
+  // Only delete issues this loader created: a user label alone is not proof.
+  for (const issue of (await ports.findDemoIssues(t.projectKey)).filter((i) => matchDraft(i) !== undefined)) {
+    tasks.push(async () => {
+      await ports.deleteIssue(issue.key);
+      report.issuesDeleted += 1;
+    });
   }
   for (const draft of pageDrafts()) {
-    const id = await ports.findPage(t.spaceKey, draft.title);
-    if (!id) continue;
-    await ports.deletePage(id);
-    report.pagesDeleted += 1;
+    tasks.push(async () => {
+      const id = await ports.findPage(t.spaceKey, draft.title);
+      if (!id) return;
+      await ports.deletePage(id);
+      report.pagesDeleted += 1;
+    });
+  }
+  report.remaining = await runWithin(budget, tasks);
+  if (report.remaining > 0 || budget.clock() >= budget.finishUntil) {
+    report.remaining += 1;
+    return report;
   }
   report.changesDeleted = await ports.deleteChangesById(seedChanges(now).map((c) => c.id));
+  report.done = true;
   return report;
 }

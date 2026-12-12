@@ -21,6 +21,8 @@ interface IssueType {
 }
 
 export class ForgeSeedWriter implements SeedPorts {
+  private issueType?: Promise<string>;
+
   async findDemoIssues(projectKey: string): Promise<FoundIssue[]> {
     if (!PROJECT_KEY.test(projectKey)) throw new Error('Invalid project key');
     const jql = `project = "${projectKey}" AND labels = "${DEMO_LABEL}"`;
@@ -30,10 +32,10 @@ export class ForgeSeedWriter implements SeedPorts {
       const response = await api.asUser().requestJira(route`/rest/api/3/search/jql`, {
         method: 'POST',
         headers: JSON_HEADERS,
-        body: JSON.stringify({ jql, maxResults: 100, fields: ['labels', 'created'], ...(nextPageToken ? { nextPageToken } : {}) }),
+        body: JSON.stringify({ jql, maxResults: 100, fields: ['labels', 'summary', 'created'], ...(nextPageToken ? { nextPageToken } : {}) }),
       });
-      const page = await readJson<{ issues?: Array<{ key: string; fields: { labels?: string[]; created?: string } }>; nextPageToken?: string; isLast?: boolean }>(response, 'Jira search');
-      found.push(...(page.issues ?? []).map((i) => ({ key: i.key, labels: i.fields.labels ?? [], ...(i.fields.created ? { createdAt: new Date(i.fields.created).toISOString() } : {}) })));
+      const page = await readJson<{ issues?: Array<{ key: string; fields: { labels?: string[]; summary?: string; created?: string } }>; nextPageToken?: string; isLast?: boolean }>(response, 'Jira search');
+      found.push(...(page.issues ?? []).map((i) => ({ key: i.key, labels: i.fields.labels ?? [], ...(i.fields.summary !== undefined ? { summary: i.fields.summary } : {}), ...(i.fields.created ? { createdAt: new Date(i.fields.created).toISOString() } : {}) })));
       nextPageToken = page.nextPageToken;
     } while (nextPageToken);
     return found;
@@ -41,7 +43,8 @@ export class ForgeSeedWriter implements SeedPorts {
 
   async createIssue(projectKey: string, draft: IssueDraft): Promise<string> {
     if (!PROJECT_KEY.test(projectKey)) throw new Error('Invalid project key');
-    const issueTypeId = await this.issueTypeId(projectKey);
+    this.issueType ??= this.issueTypeId(projectKey);
+    const issueTypeId = await this.issueType;
     // The seed-* marker is added last, so a half-created issue is never mistaken for a finished one.
     const marker = draft.labels.filter((l) => l.startsWith('seed-'));
     const labels = draft.labels.filter((l) => !l.startsWith('seed-'));

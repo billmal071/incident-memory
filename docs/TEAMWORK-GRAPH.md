@@ -38,6 +38,6 @@ Incident Memory writes its change records into the Teamwork Graph through a Forg
 
 1. `forge deploy --non-interactive -e development`, then `forge install --non-interactive --upgrade ...` on the Jira site (scope change: major version, needs consent).
 2. As an org admin, connect "Incident Memory changes" in Atlassian Administration. Its message reports how many deployments were sent, accepted, rejected and skipped.
-3. Load demo data on the Incident Memory admin page. The result line now ends with the graph summary.
+3. Load demo data on the Incident Memory admin page. The result line now ends with the graph summary. The sync runs only on the call that finishes the load, so a load split over several calls syncs once.
 4. Check a deployment such as CHG-301 in Search or on the live incident's work item, and take the screenshot for the bonus write-up.
 5. Only if you also want the read direction: ask Atlassian to allowlist the app id for the Teamwork Graph API. The connector does not need this.

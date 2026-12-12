@@ -1,7 +1,7 @@
 import api, { route } from '@forge/api';
 import Resolver from '@forge/resolver';
 import { seedChanges } from '../core/seed/changes';
-import { loadDemo, removeDemo, type SeedTarget } from '../core/seed/loader';
+import { loadDemo, removeDemo, type SeedBudget, type SeedTarget } from '../core/seed/loader';
 import { forgePorts } from './actions';
 import { graphAfterLoad, graphAfterRemove } from './graph';
 import { makeHandlers } from './handlers';
@@ -15,6 +15,14 @@ interface TargetPayload {
 
 function targetOf(payload: TargetPayload): SeedTarget {
   return { projectKey: String(payload.projectKey ?? '').trim(), spaceKey: String(payload.spaceKey ?? '').trim() };
+}
+
+// Forge stops a function after 25 s; an issue started just before 14 s takes up to about seven requests.
+const ITEMS_BUDGET_MS = 14_000;
+const FINISH_BUDGET_MS = 10_000;
+
+function budgetFrom(started: number): SeedBudget {
+  return { clock: Date.now, itemsUntil: started + ITEMS_BUDGET_MS, finishUntil: started + FINISH_BUDGET_MS };
 }
 
 const NOT_ADMIN = 'Only Jira administrators can use Incident Memory admin actions.';
@@ -50,20 +58,22 @@ resolver.define('defaults', () =>
   }),
 );
 
-resolver.define('load', ({ payload }) =>
-  guarded(async () => {
-    const report = await loadDemo(new ForgeSeedWriter(), targetOf(payload as TargetPayload), new Date().toISOString());
-    return { ...report, graph: await graphAfterLoad() };
-  }),
-);
+resolver.define('load', ({ payload }) => {
+  const started = Date.now();
+  return guarded(async () => {
+    const report = await loadDemo(new ForgeSeedWriter(), targetOf(payload as TargetPayload), new Date(started).toISOString(), budgetFrom(started));
+    return { ...report, graph: report.done ? await graphAfterLoad() : null };
+  });
+});
 
-resolver.define('remove', ({ payload }) =>
-  guarded(async () => {
-    const now = new Date().toISOString();
-    const report = await removeDemo(new ForgeSeedWriter(), targetOf(payload as TargetPayload), now);
-    return { ...report, graph: await graphAfterRemove(seedChanges(now).map((c) => c.id)) };
-  }),
-);
+resolver.define('remove', ({ payload }) => {
+  const started = Date.now();
+  return guarded(async () => {
+    const now = new Date(started).toISOString();
+    const report = await removeDemo(new ForgeSeedWriter(), targetOf(payload as TargetPayload), now, budgetFrom(started));
+    return { ...report, graph: report.done ? await graphAfterRemove(seedChanges(now).map((c) => c.id)) : null };
+  });
+});
 
 resolver.define('selfCheck', ({ payload }) =>
   guarded(async () => {

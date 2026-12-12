@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import ForgeReconciler, { Button, Heading, Inline, SectionMessage, Stack, Text, Textfield } from '@forge/react';
 import { invoke } from '@forge/bridge';
+import { untilDone } from './until-done';
 
 const List = ({ items }) => (
   <Stack space="space.050">
@@ -28,12 +29,15 @@ const App = () => {
     });
   }, []);
 
-  const run = async (fn, payload, summarise) => {
+  const showProgress = (sofar) => setMessage({ appearance: 'information', text: `Working: ${sofar.remaining} items left. Keep this page open.` });
+  const repeatUntilDone = (fn, payload) => () => untilDone(() => invoke(fn, payload), showProgress);
+
+  const run = async (call, summarise) => {
     setBusy(true);
     setMessage(null);
     let r;
     try {
-      r = await invoke(fn, payload);
+      r = await call();
     } catch (error) {
       setBusy(false);
       setMessage({ appearance: 'warning', text: 'Approve the access request if one appeared, then click the button again. ' + String(error && error.message ? error.message : error) });
@@ -45,17 +49,17 @@ const App = () => {
   };
 
   const onLoad = async () => {
-    const r = await run('load', { projectKey, spaceKey }, (x) =>
+    const r = await run(repeatUntilDone('load', { projectKey, spaceKey }), (x) =>
       `Created ${x.issuesCreated.length} issues (${x.issuesExisting} already existed), ${x.pagesCreated} runbook pages (${x.pagesExisting} already existed), ${x.changesSaved} change records. Live incident: ${x.liveIssueKey ?? 'none'}.${x.graph ? ` ${x.graph}` : ''}`,
     );
     if (r.ok && r.result.liveIssueKey) setLiveKey(r.result.liveIssueKey);
   };
 
   const onRemove = () =>
-    run('remove', { projectKey, spaceKey }, (x) => `Removed ${x.issuesDeleted} issues, ${x.pagesDeleted} runbook pages and ${x.changesDeleted} change records.${x.graph ? ` ${x.graph}` : ''}`).then(() => setLiveKey(''));
+    run(repeatUntilDone('remove', { projectKey, spaceKey }), (x) => `Removed ${x.issuesDeleted} issues, ${x.pagesDeleted} runbook pages and ${x.changesDeleted} change records.${x.graph ? ` ${x.graph}` : ''}`).then(() => setLiveKey(''));
 
   const onCheck = async () => {
-    const r = await run('selfCheck', { issueKey: liveKey }, (x) => `Ran the three read actions on ${x.issueKey}.`);
+    const r = await run(() => invoke('selfCheck', { issueKey: liveKey }), (x) => `Ran the three read actions on ${x.issueKey}.`);
     if (r.ok) setCheck(r.result);
   };
 
