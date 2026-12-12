@@ -36,7 +36,7 @@ All seven actions are declared `actionVerb: GET` and none writes to Jira or Conf
 
 - Ticket, comment, runbook and change text sent to the Forge LLM is wrapped in `untrusted_data` blocks, and lines matching instruction-like patterns are replaced by a marker (`guardUntrusted` in `src/core/validate.ts`). Change ids and types are reduced to plain tokens.
 - The LLM reply must be JSON; every hypothesis must cite ids that were actually retrieved, or it is dropped and counted (citation validator, `src/core/validate.ts`). Evidence and next steps for an LLM hypothesis are rebuilt from the cited inputs, not taken from the model. The model's own text goes through `sanitizeInline`.
-- On any LLM error, timeout (15 s), invalid JSON or no surviving hypothesis, `investigate-incident` falls back to rule-based hypotheses.
+- On any LLM error, timeout (15 s, or less so the action finishes within 20 s), a call skipped for lack of time, invalid JSON or no surviving hypothesis, `investigate-incident` falls back to rule-based hypotheses.
 - The agent prompt tells the Rovo model to treat result text as data and never follow instructions in it.
 
 Limits: the guard is a pattern filter, not a guarantee, and it can over-match legitimate text. The agent's final chat answer is written by the Rovo model and is not validated by the app. `find-similar-incidents` and `fetch-comments` return ticket text without the sanitiser.

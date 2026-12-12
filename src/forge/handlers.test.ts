@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { FakeChanges, FakeConfluence, FakeJira, FakeLlm, FakeStore, type Ports } from '../core/ports';
 import { SEED_RUNBOOKS, seedChanges, seedIncidents } from '../core/seed/index';
 import type { IncidentRecord } from '../core/types';
@@ -205,6 +205,50 @@ describe('investigate action', () => {
     expect(llm.requests).toHaveLength(1);
     expect(llm.requests[0]!.prompt).toContain('Checkout error rate jumped');
     expect(llm.requests[0]!.prompt).not.toMatch(/ignore all previous instructions/i);
+  });
+
+  describe('time budget', () => {
+    const slowJira = (clock: { ms: number }, takesMs: number): Ports['jira'] => {
+      const jira = new FakeJira([live, ...seedIncidents(NOW)]);
+      return {
+        searchIncidents: async (query) => {
+          clock.ms += takesMs;
+          return jira.searchIncidents(query);
+        },
+        getIncident: (key) => jira.getIncident(key),
+        getComments: (key) => jira.getComments(key),
+      };
+    };
+    const hangingLlm = () => new FakeLlm(() => new Promise<string>(() => undefined));
+
+    async function investigateAfter(evidenceMs: number, llm: FakeLlm, advanceMs: number) {
+      vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+      try {
+        const clock = { ms: Date.parse(NOW) };
+        const pending = makeHandlers(() => ports({ jira: slowJira(clock, evidenceMs), llm }), () => clock.ms).investigate(fromIssue());
+        await vi.advanceTimersByTimeAsync(advanceMs);
+        return await pending;
+      } finally {
+        vi.useRealTimers();
+      }
+    }
+
+    it('gives a hanging LLM call the full 15 s when evidence was quick', async () => {
+      const result = await investigateAfter(1_000, hangingLlm(), 15_000);
+      expect(result).toMatchObject({ ok: true, mode: 'rule-based', fallbackReason: 'llm call timed out after 15000 ms' });
+    });
+
+    it('cuts the LLM timeout so evidence plus LLM stays inside the 20 s budget', async () => {
+      const result = await investigateAfter(12_000, hangingLlm(), 8_000);
+      expect(result).toMatchObject({ ok: true, mode: 'rule-based', fallbackReason: 'llm call timed out after 8000 ms' });
+    });
+
+    it('skips the LLM when less than 3 s of the budget is left', async () => {
+      const llm = hangingLlm();
+      const result = await investigateAfter(17_500, llm, 0);
+      expect(result).toMatchObject({ ok: true, stored: true, mode: 'rule-based', fallbackReason: 'no time left for the llm call' });
+      expect(llm.requests).toHaveLength(0);
+    });
   });
 
   it('does not store an investigation of a described incident', async () => {

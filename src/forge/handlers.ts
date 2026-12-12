@@ -1,5 +1,5 @@
 import { changeWindow, DEFAULT_CHANGE_WINDOW_MINUTES, findSuspectChanges } from '../core/changes';
-import { investigate as investigateEvidence, writeHypotheses, type InvestigateInput } from '../core/hypotheses/index';
+import { investigate as investigateEvidence, LLM_TIMEOUT_MS, writeHypotheses, type InvestigateInput } from '../core/hypotheses/index';
 import type { Ports } from '../core/ports';
 import { draftPostmortem as buildPostmortem } from '../core/postmortem';
 import { findRunbooks } from '../core/runbooks';
@@ -24,6 +24,9 @@ const COMMENT_CAP = 2000;
 const DEFAULT_LIMIT = 5;
 const MAX_LIMIT = 10;
 const NO_GUESS = 'Say so and do not guess.';
+// Forge stops a function after 25 s; the rest is left for start-up and saving the result.
+export const INVESTIGATE_BUDGET_MS = 20_000;
+const MIN_LLM_MS = 3_000;
 
 export function makeHandlers(portsFor: () => Ports, clock: () => number = Date.now) {
   const now = () => new Date(clock()).toISOString();
@@ -91,6 +94,7 @@ export function makeHandlers(portsFor: () => Ports, clock: () => number = Date.n
 
     investigate: (payload: ActionPayload) =>
       run('investigate', async () => {
+        const started = clock();
         const ports = portsFor();
         const incident = await resolveIncident(ports, payload, now());
         if (typeof incident === 'string') return fail(incident);
@@ -125,7 +129,7 @@ export function makeHandlers(portsFor: () => Ports, clock: () => number = Date.n
         const investigation = {
           issueKey: incident.issueKey,
           createdAt: now(),
-          ...(await reason(ports, input)),
+          ...(await reason(ports, input, INVESTIGATE_BUDGET_MS - (clock() - started))),
           sources: { incidents: records.map((r) => r.issueKey), runbooks: runbooks.map((r) => r.pageId), comments: comments.map((c) => c.id) },
         };
         if (!key) return { ok: true as const, stored: false, ...investigation };
@@ -206,10 +210,11 @@ interface Sources {
 
 const investigationKey = (issueKey: string) => `investigation:${issueKey}`;
 
-async function reason(ports: Ports, input: InvestigateInput) {
+async function reason(ports: Ports, input: InvestigateInput, msLeft: number) {
   const ruleBased = investigateEvidence(input);
   if (!ports.llm) return { ...ruleBased, mode: 'rule-based' as const };
-  const written = await writeHypotheses(ports.llm, input);
+  if (msLeft < MIN_LLM_MS) return { ...ruleBased, mode: 'rule-based' as const, fallbackReason: 'no time left for the llm call' };
+  const written = await writeHypotheses(ports.llm, input, { timeoutMs: Math.min(LLM_TIMEOUT_MS, msLeft) });
   if (!written.ok) return { ...ruleBased, mode: 'rule-based' as const, fallbackReason: written.reason };
   const { ok, ...llm } = written;
   return { status: 'ok' as const, mode: 'llm' as const, ...llm };
