@@ -4,7 +4,7 @@ Incident Memory is a Rovo agent for Jira and Confluence. During a live incident 
 
 All incidents, runbooks, services and changes in the seed data are fictional (see `src/core/seed/SEED.md`).
 
-Demo video: [TODO]. Screenshots: [TODO]. Marketplace or listing URL: [TODO].
+Demo video: [https://youtu.be/NTfhdKEuSCE](https://youtu.be/NTfhdKEuSCE). Screenshots: [TODO]. Marketplace or listing URL: [TODO].
 
 ## Install for judges (about 5 minutes)
 
