@@ -4,7 +4,11 @@ Incident Memory is a Rovo agent for Jira and Confluence. During a live incident 
 
 All incidents, runbooks, services and changes in the seed data are fictional (see `src/core/seed/SEED.md`).
 
-Demo video: [https://youtu.be/NTfhdKEuSCE](https://youtu.be/NTfhdKEuSCE). Screenshots: [TODO]. Marketplace or listing URL: [TODO].
+Demo video: [https://youtu.be/NTfhdKEuSCE](https://youtu.be/NTfhdKEuSCE). Marketplace: not listed; this is submitted as a Forge app with an install link.
+
+| Investigation with citations | Postmortem draft | Admin page: demo data and Teamwork Graph |
+|---|---|---|
+| ![Investigation](docs/screenshots/investigation.png) | ![Postmortem](docs/screenshots/postmortem.png) | ![Admin](docs/screenshots/admin-graph.png) |
 
 ## Install for judges (about 5 minutes)
 
@@ -15,6 +19,7 @@ You need to be an admin of a Jira Cloud site with Rovo enabled and a Confluence 
 3. In Jira, open Settings, Apps, **Incident Memory**. Enter a project key that has an Incident type (a service project is ideal) and an existing Confluence space key, then click **Load demo data** (it loads in chunks and shows progress; keep the page open until it says done).
 4. Open Rovo chat, pick the **Incident Memory** agent and ask `Investigate incident ITO-9661` (use the live incident key shown on the admin page).
 5. Optional, for the Teamwork Graph bonus: Atlassian Administration, Connectors, Add connector, **Incident Memory changes**, Connect, then click Load demo data again to send the changes.
+6. Optional, to use the tools from an MCP client: Atlassian Administration, Apps, Sites, your site, Connected apps, Incident Memory, **Enable tools** (off by default; each site admin must switch it on). The app's MCP endpoint is `https://mcp.atlassian.com/forge/5b03f5b3-a7b6-48bb-99c5-c0386943c601`; it returns 401 until the client completes the OAuth consent. Not yet verified end to end from a client.
 
 All demo data is fictional and can be removed from the same admin page.
 
