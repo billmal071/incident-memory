@@ -242,6 +242,13 @@ app:
     memoryMB: 256
     architecture: arm64
   id: ari:cloud:ecosystem::app/5b03f5b3-a7b6-48bb-99c5-c0386943c601
+  rovo:
+    tag: incmem
+    description: Finds similar past incidents, runbooks and suspect changes for a live incident
+    keywords:
+      - incident
+      - runbook
+      - postmortem
 permissions:
   scopes:
     - read:jira-work
